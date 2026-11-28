@@ -98,13 +98,11 @@ impl<T: PrehniteManagedItem> IntoIterator for PrehniteManaged<T> {
 mod _gpui_impl {
     use crate::manager::weak_inner_data_manager::WeakInnerDataManager;
     use crate::manager::{PrehniteManaged, PrehniteManagedItem};
-    use gpui_kit::{
-        App, AppContext, AsyncApp, Context, Entity, IntoElement, Render, RenderOnce, Task, Window,
-    };
+    use gpui_kit::{AppContext, Context, Entity, IntoElement, Render, RenderOnce, Window};
     use std::ops::Deref;
 
     impl<T: PrehniteManagedItem> PrehniteManaged<T> {
-        pub fn into_entity(self, cx: &mut App) -> PrehniteManagedEntity<T> {
+        pub fn into_entity<C: AppContext>(self, cx: &mut C) -> PrehniteManagedEntity<T> {
             PrehniteManagedEntity::new(cx, self)
         }
     }
@@ -123,7 +121,7 @@ mod _gpui_impl {
             }
         }
 
-        pub fn manager<C: AppContext>(&self, cx: &mut C) -> WeakInnerDataManager {
+        pub(crate) fn manager<C: AppContext>(&self, cx: &mut C) -> WeakInnerDataManager {
             cx.read_entity(self, |x, _| x.manager().clone())
         }
 

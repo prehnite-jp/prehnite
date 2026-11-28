@@ -124,7 +124,7 @@ mod _impl {
 #[cfg(feature = "gpui")]
 mod gpui_impl {
     use crate::database::schema::tag::DbTag;
-    use crate::manager::{DataManagerStore, PrehniteManaged};
+    use crate::manager::{DataManagerStore, PrehniteManagedEntity};
     use crate::{TString, Tag, TagId, TagMetadata, TagRepository};
     use gpui_kit::*;
     use serde::{Deserialize, Serialize};
@@ -181,14 +181,13 @@ mod gpui_impl {
     impl Global for TagStore {}
 
     impl TagRepository {
-        /// タグを新しく作成します。titleが同じタグが存在する場合は代わりに取得します。
-        pub fn fetch_or_create<C: AppContext>(
+        fn inner_fetch_or_create<C: AppContext>(
             &self,
             cx: &mut C,
             title: TString,
             details: Option<TString>,
             metadata: Option<TagMetadata>,
-        ) -> Task<crate::Result<PrehniteManaged<Tag>>> {
+        ) -> Task<crate::Result<Tag>> {
             let repos = self.clone();
             cx.background_spawn(async move {
                 let mut conn = repos.manager.acquire().await?;
@@ -201,7 +200,24 @@ mod gpui_impl {
                 )
                 .await?;
                 tx.commit().await?;
-                Ok(repos.manager.manage(Tag::from(res)))
+                Ok(Tag::from(res))
+            })
+        }
+
+        /// タグを新しく作成します。titleが同じタグが存在する場合は代わりに取得します。
+        pub fn fetch_or_create(
+            &self,
+            cx: &mut App,
+            title: TString,
+            details: Option<TString>,
+            metadata: Option<TagMetadata>,
+        ) -> Task<crate::Result<PrehniteManagedEntity<Tag>>> {
+            let repos = self.clone();
+            cx.spawn(async move |cx| {
+                let tag = repos
+                    .inner_fetch_or_create(cx, title, details, metadata)
+                    .await?;
+                Ok(repos.manager.manage(Tag::from(tag)).into_entity(cx))
             })
         }
 
@@ -216,38 +232,52 @@ mod gpui_impl {
         }
 
         /// idに一致するタグを取得します。 存在しない場合、Err(Error::MissingTag)が返されます。
-        pub fn fetch_by_id<C: AppContext>(
+        pub fn fetch_by_id(
             &self,
-            cx: &mut C,
+            cx: &mut App,
             tag_id: TagId,
-        ) -> Task<crate::Result<PrehniteManaged<Tag>>> {
+        ) -> Task<crate::Result<PrehniteManagedEntity<Tag>>> {
             let repos = self.clone();
-            cx.background_spawn(async move {
-                let mut conn = repos.manager.acquire().await?;
-                Ok(repos.manager.manage(
-                    DbTag::fetch_by_id(tag_id, &mut *conn)
-                        .await?
-                        .ok_or(crate::Error::MissingTag(tag_id.to_string()))?
-                        .into(),
-                ))
+            cx.spawn(async move |cx| {
+                Ok(cx
+                    .background_spawn(async move {
+                        let mut conn = repos.manager.acquire().await?;
+                        Ok::<_, crate::Error>(
+                            repos.manager.manage::<Tag>(
+                                DbTag::fetch_by_id(tag_id, &mut *conn)
+                                    .await?
+                                    .ok_or(crate::Error::MissingTag(tag_id.to_string()))?
+                                    .into(),
+                            ),
+                        )
+                    })
+                    .await?
+                    .into_entity(cx))
             })
         }
 
         /// titleに一致するタグを取得します。 存在しない場合、Err(Error::MissingTag)が返されます。
-        pub fn fetch_by_title<C: AppContext>(
+        pub fn fetch_by_title(
             &self,
-            cx: &mut C,
+            cx: &mut App,
             title: String,
-        ) -> Task<crate::Result<PrehniteManaged<Tag>>> {
+        ) -> Task<crate::Result<PrehniteManagedEntity<Tag>>> {
             let repos = self.clone();
-            cx.background_spawn(async move {
-                let mut conn = repos.manager.acquire().await?;
-                Ok(repos.manager.manage(
-                    DbTag::fetch(&title, &mut *conn)
-                        .await?
-                        .ok_or(crate::Error::MissingTag(title.into()))?
-                        .into(),
-                ))
+            cx.spawn(async move |cx| {
+                Ok(cx
+                    .background_spawn(async move {
+                        let mut conn = repos.manager.acquire().await?;
+                        Ok::<_, crate::Error>(
+                            repos.manager.manage::<Tag>(
+                                DbTag::fetch(&title, &mut *conn)
+                                    .await?
+                                    .ok_or(crate::Error::MissingTag(title.into()))?
+                                    .into(),
+                            ),
+                        )
+                    })
+                    .await?
+                    .into_entity(cx))
             })
         }
 
@@ -258,7 +288,7 @@ mod gpui_impl {
             &self,
             cx: &mut App,
             json: String,
-        ) -> Task<crate::Result<Vec<PrehniteManaged<Tag>>>> {
+        ) -> Task<crate::Result<Vec<Tag>>> {
             #[derive(Deserialize, Serialize)]
             #[serde(untagged)]
             enum ImportableTag {
@@ -290,12 +320,7 @@ mod gpui_impl {
                 for i in importable.into_iter() {
                     res.push(
                         repos
-                            .fetch_or_create(
-                                cx,
-                                i.title,
-                                i.details,
-                                i.metadata,
-                            )
+                            .inner_fetch_or_create(cx, i.title, i.details, i.metadata)
                             .await?,
                     );
                 }

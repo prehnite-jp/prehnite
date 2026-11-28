@@ -1,12 +1,11 @@
-use std::cmp::Ordering;
 use crate::data_options::PrehniteDataOptions;
 use crate::database::schema::metadata::DbMetadata;
 use crate::manager::document_index::DocumentIndex;
 use sqlx::pool::PoolConnection;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{Sqlite, SqlitePool};
+use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
-use crate::manager::DataManager;
 
 async fn connect_database(path: impl AsRef<Path>) -> crate::Result<SqlitePool> {
     // DBへの接続を確立

@@ -5,7 +5,6 @@ use crate::{BinderRepository, DocumentRepository, TagRepository};
 use serde::{Deserialize, Serialize};
 use sqlx::pool::PoolConnection;
 use sqlx::{Acquire, Sqlite};
-use std::cmp::Ordering;
 use std::ops::Deref;
 use std::path::Path;
 use std::sync::Arc;
@@ -16,9 +15,9 @@ pub mod managed;
 pub mod weak_inner_data_manager;
 
 use crate::manager::weak_inner_data_manager::WeakInnerDataManager;
-pub use document_index::*;
 #[cfg(feature = "gpui")]
 pub use _gpui_impl::DataManagerStore;
+pub use document_index::*;
 pub use managed::*;
 
 #[derive(Deserialize, Serialize, Clone, Copy, Ord, PartialOrd, Eq, PartialEq)]

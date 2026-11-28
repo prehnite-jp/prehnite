@@ -121,7 +121,7 @@ mod _impl {
 #[cfg(feature = "gpui")]
 mod _gpui_impl {
     use crate::database::schema::document::DbDocument;
-    use crate::manager::PrehniteManaged;
+    use crate::manager::PrehniteManagedEntity;
     use crate::models::DocumentFields;
     use crate::repos::document::DEFAULT_PAGE_SIZE;
     use crate::{Document, DocumentId, DocumentRepository};
@@ -178,19 +178,26 @@ mod _gpui_impl {
             })
         }
 
-        pub fn fetch<C: AppContext>(
+        pub fn fetch(
             &self,
-            cx: &mut C,
+            cx: &mut App,
             document_id: DocumentId,
-        ) -> Task<crate::Result<PrehniteManaged<Document>>> {
+        ) -> Task<crate::Result<PrehniteManagedEntity<Document>>> {
             let repos = self.clone();
-            cx.background_spawn(async move {
-                let mgr = repos.manager.get()?;
-                let mut conn = mgr.acquire().await?;
-                let mut tx = conn.begin().await?;
-                Ok(repos
-                    .manager
-                    .manage(repos.fetch_inner(document_id, &mut *tx).await?))
+            cx.spawn(async move |cx| {
+                Ok(cx
+                    .background_spawn(async move {
+                        let mgr = repos.manager.get()?;
+                        let mut conn = mgr.acquire().await?;
+                        let mut tx = conn.begin().await?;
+                        Ok::<_, crate::Error>(
+                            repos
+                                .manager
+                                .manage(repos.fetch_inner(document_id, &mut *tx).await?),
+                        )
+                    })
+                    .await?
+                    .into_entity(cx))
             })
         }
 
@@ -199,7 +206,7 @@ mod _gpui_impl {
             cx: &mut App,
             title: String,
             content: String,
-        ) -> Task<crate::Result<PrehniteManaged<Document>>> {
+        ) -> Task<crate::Result<PrehniteManagedEntity<Document>>> {
             let repos = self.clone();
             cx.spawn(async move |cx| {
                 let manager = repos.manager.get()?;
@@ -218,7 +225,7 @@ mod _gpui_impl {
                     .await?;
                 writer.add_document(document.clone().try_into_tantivy()?)?;
                 writer.commit()?;
-                Ok(repos.manager.manage(document))
+                Ok(repos.manager.manage(document).into_entity(cx))
             })
         }
     }

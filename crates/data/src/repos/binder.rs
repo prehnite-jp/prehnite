@@ -79,26 +79,37 @@ mod _impl {
 #[cfg(feature = "gpui")]
 mod _gpui_impl {
     use crate::database::schema::binder::DbBinder;
-    use crate::manager::PrehniteManaged;
+    use crate::manager::PrehniteManagedEntity;
     use crate::{Binder, BinderId, BinderRepository};
-    use gpui_kit::{AppContext, Task};
+    use gpui_kit::{App, AppContext, Task};
 
     impl BinderRepository {
-        pub fn create<C: AppContext>(
+        pub fn create(
             &self,
-            cx: &mut C,
+            cx: &mut App,
             title: String,
             description: Option<String>,
-        ) -> Task<crate::Result<PrehniteManaged<Binder>>> {
+        ) -> Task<crate::Result<PrehniteManagedEntity<Binder>>> {
             let repos = self.clone();
-            cx.background_spawn(async move {
-                let manager = repos.manager.get()?;
-                let mut conn = manager.acquire().await?;
-                Ok(repos.manager.manage(
-                    DbBinder::create(&title, description.as_ref().map(String::as_str), &mut conn)
-                        .await?
-                        .into(),
-                ))
+            cx.spawn(async move |cx| {
+                Ok(cx
+                    .background_spawn(async move {
+                        let manager = repos.manager.get()?;
+                        let mut conn = manager.acquire().await?;
+                        Ok::<_, crate::Error>(
+                            repos.manager.manage::<Binder>(
+                                DbBinder::create(
+                                    &title,
+                                    description.as_ref().map(String::as_str),
+                                    &mut conn,
+                                )
+                                .await?
+                                .into(),
+                            ),
+                        )
+                    })
+                    .await?
+                    .into_entity(cx))
             })
         }
 
@@ -151,18 +162,25 @@ mod _gpui_impl {
             })
         }
 
-        pub fn fetch<C: AppContext>(
+        pub fn fetch(
             &self,
-            cx: &mut C,
+            cx: &mut App,
             binder_id: BinderId,
-        ) -> Task<crate::Result<Option<PrehniteManaged<Binder>>>> {
+        ) -> Task<crate::Result<Option<PrehniteManagedEntity<Binder>>>> {
             let repos = self.clone();
-            cx.background_spawn(async move {
-                let manager = repos.manager.get()?;
-                let mut conn = manager.acquire().await?;
-                Ok(DbBinder::fetch(binder_id, &mut conn)
+            cx.spawn(async move |cx| {
+                Ok(cx
+                    .background_spawn(async move {
+                        let manager = repos.manager.get()?;
+                        let mut conn = manager.acquire().await?;
+                        Ok::<_, crate::Error>(
+                            DbBinder::fetch(binder_id, &mut conn)
+                                .await?
+                                .map(|x| repos.manager.manage::<Binder>(x.into())),
+                        )
+                    })
                     .await?
-                    .map(|x| repos.manager.manage(x.into())))
+                    .map(move |x| x.into_entity(cx)))
             })
         }
     }
