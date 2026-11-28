@@ -1,6 +1,6 @@
-use prehnite_shared::constants::global_dir;
-use prehnite_shared::env::ENV_KEY_LOG;
-use std::path::{Path, PathBuf};
+use prehnite_shared::env::EnvKey;
+use prehnite_shared::path::log_dir;
+use std::path::Path;
 use tracing::Level;
 use tracing_appender::rolling;
 use tracing_subscriber::EnvFilter;
@@ -27,18 +27,9 @@ pub const INFO_LOG_FILENAME: &str = "info.log";
 #[cfg(debug_assertions)]
 pub const DEBUG_LOG_FILENAME: &str = "debug.log";
 
-#[cfg(debug_assertions)]
-const LOG_DIR_NAME: &str = "";
-#[cfg(not(debug_assertions))]
-const LOG_DIR_NAME: &str = "log";
+const LOG_DIR_NAME: &str = "logs";
 
 /// ログディレクトリのパスを取得します。
-pub fn log_dir() -> Option<PathBuf> {
-    let mut dir = global_dir();
-    dir.as_mut().map(|x| x.push(LOG_DIR_NAME));
-    dir
-}
-
 const MAX_LOG_FILES: usize = 5;
 
 #[cfg(debug_assertions)]
@@ -59,7 +50,7 @@ fn appender(
 }
 
 fn default_env_filter() -> EnvFilter {
-    EnvFilter::try_from_env(ENV_KEY_LOG).unwrap_or(EnvFilter::new(DEFAULT_LOG_LEVEL))
+    EnvFilter::try_from_env(EnvKey::Log.key()).unwrap_or(EnvFilter::new(DEFAULT_LOG_LEVEL))
 }
 
 fn add_directive(env_filter: EnvFilter, directive: Directive) -> EnvFilter {
@@ -67,11 +58,8 @@ fn add_directive(env_filter: EnvFilter, directive: Directive) -> EnvFilter {
 }
 
 /// ロガーを初期化します。
-pub fn initialize_logger() -> anyhow::Result<()> {
-    let log_dir = match log_dir() {
-        None => return Err(anyhow::anyhow!("Logger dir not set.")),
-        Some(x) => x,
-    };
+pub fn init_logger() -> anyhow::Result<()> {
+    let log_dir = log_dir();
     let default_log_filter: EnvFilter = DEFAULT_LOG_FILTER
         .iter()
         .map(|v| v.parse().unwrap())

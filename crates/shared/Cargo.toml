@@ -17,3 +17,6 @@ tantivy.workspace = true
 time.workspace = true
 jiff.workspace = true
 thiserror.workspace = true
+dirs.workspace = true
+tokio.workspace = true
+strum.workspace = true
