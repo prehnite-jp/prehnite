@@ -5,7 +5,7 @@
 
 use std::future::Future;
 
-use gpui::{App, AppContext, Global, Task};
+use gpui_kit::{App, AppContext, Global, Task};
 
 pub use tokio::task::JoinError;
 
@@ -61,18 +61,21 @@ pub struct Tokio;
 impl Tokio {
     /// Spawns the given future on Tokio's thread pool, and returns it via a GPUI task.
     /// Note that the Tokio task will be cancelled if the GPUI task is dropped.
-    pub fn spawn<T, Fut, R>(cx: &mut gpui::Context<'_, T>, f: Fut) -> Task<Result<R, JoinError>>
+    pub fn spawn<R, E, C, Fut>(cx: &mut C, f: Fut) -> Task<Result<R, E>>
     where
-        Fut: Future<Output = R> + Send + 'static,
         R: Send + 'static,
+        E: From<JoinError> + Send + 'static,
+        C: AppContext,
+        Fut: Future<Output = Result<R, E>> + Send + 'static,
     {
-        let tokio = cx.global::<GlobalTokio>();
-        let join_handle = tokio.runtime.handle().spawn(f);
-        let abort_guard = AbortOnDrop(join_handle.abort_handle());
-        cx.background_spawn(async move {
-            let result = join_handle.await;
-            drop(abort_guard);
-            result
+        cx.read_global::<GlobalTokio, _>(move |tokio, cx| {
+            let join_handle = tokio.runtime.handle().spawn(f);
+            let abort_guard = AbortOnDrop(join_handle.abort_handle());
+            cx.background_spawn(async move {
+                let result = join_handle.await?;
+                drop(abort_guard);
+                result
+            })
         })
     }
 }
