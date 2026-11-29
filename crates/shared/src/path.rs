@@ -49,4 +49,7 @@ define_path!(
     index_dir {
         cache_dir().join("index")
     }
+    prehnite_docs_dir {
+        dirs::document_dir().expect_or_log("document_dir is not set").join("Prehnite Projects")
+    }
 );
