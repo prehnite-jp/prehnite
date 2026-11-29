@@ -82,6 +82,7 @@ mod _gpui_impl {
     use crate::manager::PrehniteManagedEntity;
     use crate::{Binder, BinderId, BinderRepository};
     use gpui_kit::{App, AppContext, Task};
+    use gpui_tokio_bridge::Tokio;
 
     impl BinderRepository {
         pub fn create(
@@ -92,24 +93,23 @@ mod _gpui_impl {
         ) -> Task<crate::Result<PrehniteManagedEntity<Binder>>> {
             let repos = self.clone();
             cx.spawn(async move |cx| {
-                Ok(cx
-                    .background_spawn(async move {
-                        let manager = repos.manager.get()?;
-                        let mut conn = manager.acquire().await?;
-                        Ok::<_, crate::Error>(
-                            repos.manager.manage::<Binder>(
-                                DbBinder::create(
-                                    &title,
-                                    description.as_ref().map(String::as_str),
-                                    &mut conn,
-                                )
-                                .await?
-                                .into(),
-                            ),
-                        )
-                    })
-                    .await?
-                    .into_entity(cx))
+                Ok(Tokio::spawn(cx, async move {
+                    let manager = repos.manager.get()?;
+                    let mut conn = manager.acquire().await?;
+                    Ok::<_, crate::Error>(
+                        repos.manager.manage::<Binder>(
+                            DbBinder::create(
+                                &title,
+                                description.as_ref().map(String::as_str),
+                                &mut conn,
+                            )
+                            .await?
+                            .into(),
+                        ),
+                    )
+                })
+                .await?
+                .into_entity(cx))
             })
         }
 
@@ -119,7 +119,7 @@ mod _gpui_impl {
             title: String,
         ) -> Task<crate::Result<Vec<Binder>>> {
             let repos = self.clone();
-            cx.background_spawn(async move {
+            Tokio::spawn(cx, async move {
                 let manager = repos.manager.get()?;
                 let mut conn = manager.acquire().await?;
                 Ok(repos.convert_binder_from_db_binders(
@@ -135,7 +135,7 @@ mod _gpui_impl {
             description: String,
         ) -> Task<crate::Result<Vec<Binder>>> {
             let repos = self.clone();
-            cx.background_spawn(async move {
+            Tokio::spawn(cx, async move {
                 let manager = repos.manager.get()?;
                 let mut conn = manager.acquire().await?;
                 Ok(repos.convert_binder_from_db_binders(
@@ -152,7 +152,7 @@ mod _gpui_impl {
         ) -> Task<crate::Result<Vec<Binder>>> {
             let keyword = Some(format!("%{}%", keyword));
             let repos = self.clone();
-            cx.background_spawn(async move {
+            Tokio::spawn(cx, async move {
                 let manager = repos.manager.get()?;
                 let keyword = keyword.as_ref().map(|x| x.as_str());
                 let mut conn = manager.acquire().await?;
@@ -169,18 +169,17 @@ mod _gpui_impl {
         ) -> Task<crate::Result<Option<PrehniteManagedEntity<Binder>>>> {
             let repos = self.clone();
             cx.spawn(async move |cx| {
-                Ok(cx
-                    .background_spawn(async move {
-                        let manager = repos.manager.get()?;
-                        let mut conn = manager.acquire().await?;
-                        Ok::<_, crate::Error>(
-                            DbBinder::fetch(binder_id, &mut conn)
-                                .await?
-                                .map(|x| repos.manager.manage::<Binder>(x.into())),
-                        )
-                    })
-                    .await?
-                    .map(move |x| x.into_entity(cx)))
+                Ok(Tokio::spawn(cx, async move {
+                    let manager = repos.manager.get()?;
+                    let mut conn = manager.acquire().await?;
+                    Ok::<_, crate::Error>(
+                        DbBinder::fetch(binder_id, &mut conn)
+                            .await?
+                            .map(|x| repos.manager.manage::<Binder>(x.into())),
+                    )
+                })
+                .await?
+                .map(move |x| x.into_entity(cx)))
             })
         }
     }

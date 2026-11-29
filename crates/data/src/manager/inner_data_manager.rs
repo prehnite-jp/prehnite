@@ -19,7 +19,7 @@ async fn connect_database(path: impl AsRef<Path>) -> crate::Result<SqlitePool> {
     let mut conn = pool.acquire().await?;
     // マイグレーション
     const MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
-    MIGRATOR.run(&mut *conn).await?;
+    MIGRATOR.run(&pool).await?;
 
     // メタデータを設定
     DbMetadata::init_metadata(&mut *conn).await?;
@@ -58,15 +58,13 @@ impl Ord for InnerDataManager {
 
 impl InnerDataManager {
     pub(crate) async fn open_or_create(
-        db_path: impl AsRef<Path>,
+        database_path: PathBuf,
         data_options: Option<PrehniteDataOptions>,
     ) -> crate::Result<Self> {
-        let database_path = db_path.as_ref().to_path_buf();
-        let database_pool = connect_database(&db_path).await?;
+        let database_pool = connect_database(&database_path).await?;
         let data_options = data_options.unwrap_or_default();
         let document_index =
-            DocumentIndex::open_or_create(&data_options, &mut *database_pool.acquire().await?)
-                .await?;
+            DocumentIndex::open_or_create(data_options.clone(), database_pool.clone()).await?;
         let data_manager_id = jiff::Timestamp::now();
         Ok(InnerDataManager {
             database_path,

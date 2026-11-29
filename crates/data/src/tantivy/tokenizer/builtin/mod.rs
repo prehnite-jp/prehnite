@@ -16,7 +16,7 @@ pub enum TantivyTokenizers {
     Raw,
     EnStem,
     LangJa,
-    Custom(DebugIgnore<Arc<dyn BoxableTantivyTokenizer>>),
+    Custom(DebugIgnore<Arc<dyn BoxableTantivyTokenizer + Send + Sync + 'static>>),
 }
 impl BoxableTantivyTokenizer for TantivyTokenizers {
     fn tokenizer_name(&self) -> &'static str {

@@ -4,7 +4,7 @@ use crate::database::schema::rel_doc_and_tag::DbRelDocsAndTags;
 use crate::models::DocumentFields;
 use crate::{Document, DocumentId, DocumentSchema};
 use debug_ignore::DebugIgnore;
-use sqlx::SqliteConnection;
+use sqlx::{SqliteConnection, SqlitePool};
 use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -33,16 +33,17 @@ impl Deref for DocumentIndex {
 
 impl DocumentIndex {
     pub(crate) async fn open_or_create(
-        data_options: &PrehniteDataOptions,
-        conn: &mut SqliteConnection,
+        data_options: PrehniteDataOptions,
+        conn: SqlitePool,
     ) -> crate::Result<Self> {
-        let prehnite_id = DbMetadata::fetch(DbMetadataKey::PrehniteId, conn).await?;
+        let prehnite_id =
+            DbMetadata::fetch(DbMetadataKey::PrehniteId, &mut *conn.acquire().await?).await?;
         let assigned_dir = data_options
             .index_cache_base_dir
             .join(prehnite_id.value.ok_or(crate::Error::PrehniteIdMissing)?);
         create_dir_all(&assigned_dir).await?;
 
-        let schema = DocumentSchema::new(data_options);
+        let schema = DocumentSchema::new(&data_options);
         let index =
             Index::open_or_create(MmapDirectory::open(&assigned_dir)?, schema.clone().into())?;
         let writer = Mutex::new(index.writer(100_000_000)?).into();

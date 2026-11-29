@@ -1,5 +1,6 @@
 use strum::EnumIs;
 use thiserror::Error;
+use tokio::task::JoinError;
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -36,4 +37,6 @@ pub enum Error {
     // データマネージャは開かれていません。
     #[error("global data manager is not opened")]
     GlobalDataManagerNotOpened,
+    #[error("tokio join error: {0}")]
+    TokioJoinError(#[from] JoinError),
 }

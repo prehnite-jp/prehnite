@@ -70,14 +70,14 @@ impl Binder {
 impl PrehniteManaged<Binder> {
     pub async fn delete(&mut self) -> crate::Result<bool> {
         DbBinder::from(self.clone_item())
-            .delete(&mut *self.manager().acquire().await?)
+            .delete(&mut *self.manager().get()?.acquire().await?)
             .await
     }
 
     pub async fn update_title(&mut self, title: &str) -> crate::Result<()> {
         self.as_mut().title = title.into();
         DbBinder::from(self.clone_item())
-            .save(&mut *self.manager().acquire().await?)
+            .save(&mut *self.manager().get()?.acquire().await?)
             .await?;
         Ok(())
     }
@@ -85,7 +85,7 @@ impl PrehniteManaged<Binder> {
     pub async fn update_details(&mut self, details: Option<&str>) -> crate::Result<()> {
         self.as_mut().details = details.map(Into::into);
         DbBinder::from(self.clone_item())
-            .save(&mut *self.manager().acquire().await?)
+            .save(&mut *self.manager().get()?.acquire().await?)
             .await?;
         Ok(())
     }
@@ -96,7 +96,7 @@ impl PrehniteManaged<Binder> {
         document_id: DocumentId,
         pos: BinderPagePosition,
     ) -> crate::Result<()> {
-        let mut conn = self.manager().acquire().await?;
+        let mut conn = self.manager().get()?.acquire().await?;
         DbBoundDocument::add_document(
             self.id,
             document_id,
@@ -113,7 +113,7 @@ impl PrehniteManaged<Binder> {
     pub async fn move_document(&mut self, page: u64, pos: BinderPagePosition) -> crate::Result<()> {
         if (page as usize) < self.db_pages.len() {
             let page = self.as_mut().db_pages.remove(page as usize);
-            let mut conn = self.manager().acquire().await?;
+            let mut conn = self.manager().get()?.acquire().await?;
             let pos = pos.to_new_next(&self.db_pages);
             page.move_page(pos, &mut conn).await?;
             self.as_mut().db_pages = DbBoundDocument::fetch(self.id, &mut conn).await?;
@@ -135,7 +135,7 @@ impl PrehniteManaged<Binder> {
     /// 例: 0A,1B,2C,3D|(idxName) ここからidx2を取り除いた場合、ページは次のようになります。 0A,1B,2D
     pub async fn remove_page(&mut self, page: u64) -> crate::Result<()> {
         if page < self.pages.len() as u64 {
-            let mut conn = self.manager().acquire().await?;
+            let mut conn = self.manager().get()?.acquire().await?;
             let page = self.as_mut().db_pages.remove(page as usize);
             page.remove(&mut conn).await?;
             self.as_mut().sync_pages();
@@ -210,19 +210,19 @@ mod _gpui_impl {
     use crate::database::schema::bound_document::DbBoundDocument;
     use crate::manager::PrehniteManagedEntity;
     use crate::{Binder, BinderPagePosition, DocumentId};
-    use gpui_kit::{App, AppContext, Task};
+    use gpui_kit::{App, Task};
+    use gpui_tokio_bridge::Tokio;
 
     impl PrehniteManagedEntity<Binder> {
         pub fn delete(&self, cx: &mut App) -> Task<Result<bool>> {
             let entity = self.clone();
             cx.spawn(async move |cx| {
                 let item = entity.clone_inner(cx);
-                let res = cx
-                    .background_spawn(async move {
-                        let mut conn = item.manager().acquire().await?;
-                        DbBinder::from(item.unmanage()).delete(&mut conn).await
-                    })
-                    .await?;
+                let res = Tokio::spawn(cx, async move {
+                    let mut conn = item.manager().get()?.acquire().await?;
+                    DbBinder::from(item.unmanage()).delete(&mut conn).await
+                })
+                .await?;
                 entity.set_deleted(cx, true);
                 Ok(res)
             })
@@ -235,9 +235,13 @@ mod _gpui_impl {
                 let mut managed = entity.clone_inner(cx);
                 managed.as_mut().title = title;
                 let item = managed.clone_item();
-                let mut conn = managed.manager().acquire().await?;
-                cx.background_spawn(async move { DbBinder::from(item).save(&mut *conn).await })
-                    .await?;
+                let manager = entity.manager(cx);
+                Tokio::spawn(cx, async move {
+                    DbBinder::from(item)
+                        .save(&mut *manager.get()?.acquire().await?)
+                        .await
+                })
+                .await?;
                 entity.update(cx, move |item, cx| {
                     *item = managed;
                     cx.notify();
@@ -253,9 +257,13 @@ mod _gpui_impl {
                 let mut managed = entity.clone_inner(cx);
                 managed.as_mut().details = details;
                 let item = managed.clone_item();
-                let mut conn = managed.manager().acquire().await?;
-                cx.background_spawn(async move { DbBinder::from(item).save(&mut *conn).await })
-                    .await?;
+                let manager = entity.manager(cx);
+                Tokio::spawn(cx, async move {
+                    DbBinder::from(item)
+                        .save(&mut *manager.get()?.acquire().await?)
+                        .await
+                })
+                .await?;
                 entity.update(cx, move |item, cx| {
                     *item = managed;
                     cx.notify();
@@ -273,20 +281,20 @@ mod _gpui_impl {
         ) -> Task<Result<()>> {
             let entity = self.clone();
             cx.spawn(async move |cx| {
-                let mut conn = entity.manager(cx).acquire().await?;
                 let managed = entity.clone_inner(cx);
-                let pages = cx
-                    .background_spawn(async move {
-                        DbBoundDocument::add_document(
-                            managed.id,
-                            document_id,
-                            pos.to_new_next(&managed.db_pages),
-                            &mut conn,
-                        )
-                        .await?;
-                        DbBoundDocument::fetch(managed.id, &mut conn).await
-                    })
+                let manager = entity.manager(cx);
+                let pages = Tokio::spawn(cx, async move {
+                    let mut conn = manager.get()?.acquire().await?;
+                    DbBoundDocument::add_document(
+                        managed.id,
+                        document_id,
+                        pos.to_new_next(&managed.db_pages),
+                        &mut conn,
+                    )
                     .await?;
+                    DbBoundDocument::fetch(managed.id, &mut conn).await
+                })
+                .await?;
                 entity.update(cx, |v, cx| {
                     v.as_mut().db_pages = pages;
                     v.as_mut().sync_pages();
@@ -309,15 +317,15 @@ mod _gpui_impl {
                 let mut managed = entity.clone_inner(cx);
                 if (page as usize) < managed.db_pages.len() {
                     let page = managed.as_mut().db_pages.remove(page as usize);
-                    let mut conn = managed.manager().acquire().await?;
                     let pos = pos.to_new_next(&managed.db_pages);
-                    page.move_page(pos, &mut conn).await?;
                     let binder_id = managed.id;
-                    managed.as_mut().db_pages = cx
-                        .background_spawn(async move {
-                            DbBoundDocument::fetch(binder_id, &mut conn).await
-                        })
-                        .await?;
+                    let manager = managed.manager();
+                    managed.as_mut().db_pages = Tokio::spawn(cx, async move {
+                        let mut conn = manager.get()?.acquire().await?;
+                        page.move_page(pos, &mut conn).await?;
+                        DbBoundDocument::fetch(binder_id, &mut conn).await
+                    })
+                    .await?;
                     managed.as_mut().sync_pages();
                     entity.update(cx, |e, cx| {
                         *e = managed;
@@ -345,10 +353,12 @@ mod _gpui_impl {
             cx.spawn(async move |cx| {
                 let mut managed = entity.clone_inner(cx);
                 if page < managed.pages.len() as u64 {
-                    let mut conn = managed.manager().acquire().await?;
+                    let manager = managed.manager();
                     let page = managed.as_mut().db_pages.remove(page as usize);
-                    cx.background_spawn(async move { page.remove(&mut conn).await })
-                        .await?;
+                    Tokio::spawn(cx, async move {
+                        page.remove(&mut *manager.get()?.acquire().await?).await
+                    })
+                    .await?;
                     managed.as_mut().sync_pages();
                     entity.update(cx, move |v, cx| {
                         *v = managed;

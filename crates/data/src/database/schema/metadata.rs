@@ -43,7 +43,7 @@ impl DbMetadata {
             Ok(false)
         } else {
             Ok(
-                QueryBuilder::new("INSERT INTO metadata(name, value) VALUES ")
+                QueryBuilder::new("INSERT INTO metadata(name, value) ")
                     .push_values(DbMetadataKey::VARIANTS, |mut sep, itm| {
                         sep.push_bind(Json(itm.clone()))
                             .push_bind(itm.default_value());

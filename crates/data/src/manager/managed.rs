@@ -16,7 +16,7 @@ pub trait PrehniteManagedItem:
 #[serde(bound(deserialize = "T: PrehniteManagedItem"))]
 pub struct PrehniteManaged<T> {
     #[serde(skip)]
-    manager: WeakInnerDataManager,
+    pub(crate) manager: WeakInnerDataManager,
     item: T,
 }
 
@@ -39,8 +39,8 @@ impl<T: PrehniteManagedItem> PrehniteManaged<T> {
         Self { manager, item }
     }
 
-    pub(crate) fn manager(&self) -> &WeakInnerDataManager {
-        &self.manager
+    pub(crate) fn manager(&self) -> WeakInnerDataManager {
+        self.manager.clone()
     }
 
     pub(crate) fn as_mut(&mut self) -> &mut T {

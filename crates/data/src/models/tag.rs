@@ -59,7 +59,7 @@ impl PrehniteManaged<Tag> {
     async fn save(&mut self) -> crate::Result<()> {
         self.clone_item()
             .to_db()
-            .save(&mut *self.manager().acquire().await?)
+            .save(&mut *self.manager().get()?.acquire().await?)
             .await?;
         Ok(())
     }
@@ -67,7 +67,7 @@ impl PrehniteManaged<Tag> {
     pub async fn delete(&mut self) -> crate::Result<bool> {
         self.clone_item()
             .to_db()
-            .delete(&mut *self.manager().acquire().await?)
+            .delete(&mut *self.manager().get()?.acquire().await?)
             .await
     }
 
@@ -134,6 +134,7 @@ mod _gpui_impl {
     use crate::{Tag, TagId, TagMetadata, TagStore};
     use gpui_kit::component::tooltip::Tooltip;
     use gpui_kit::*;
+    use gpui_tokio_bridge::Tokio;
     use prehnite_shared::util::ToGpui;
 
     impl RenderOnce for Tag {
@@ -186,10 +187,8 @@ mod _gpui_impl {
             cx.spawn(async move |cx| {
                 let managed = entity.clone_inner(cx);
                 let item = managed.clone_item().to_db();
-                let mut conn = managed.manager().acquire().await?;
-                let res = cx
-                    .background_spawn(async move { item.delete(&mut *conn).await })
-                    .await?;
+                let manager = managed.manager();
+                let res = Tokio::spawn(cx, async move { item.delete(&mut *manager.get()?.acquire().await?).await }).await?;
                 entity.set_deleted(cx, true);
                 Ok(res)
             })
@@ -202,9 +201,11 @@ mod _gpui_impl {
                 let mut managed = entity.clone_inner(cx);
                 let item = managed.clone_item().to_db();
                 managed.as_mut().title = title;
-                let mut conn = managed.manager().acquire().await?;
-                cx.background_spawn(async move { item.save(&mut *conn).await })
-                    .await?;
+                let manager = managed.manager();
+                Tokio::spawn(cx, async move {
+                    item.save(&mut *manager.get()?.acquire().await?).await
+                })
+                .await?;
                 entity.update(cx, move |v, cx| {
                     *v = managed;
                     cx.notify();
@@ -224,9 +225,11 @@ mod _gpui_impl {
                 let mut managed = entity.clone_inner(cx);
                 let item = managed.clone_item().to_db();
                 managed.as_mut().details = details;
-                let mut conn = managed.manager().acquire().await?;
-                cx.background_spawn(async move { item.save(&mut *conn).await })
-                    .await?;
+                let manager = managed.manager();
+                Tokio::spawn(cx, async move {
+                    item.save(&mut *manager.get()?.acquire().await?).await
+                })
+                .await?;
                 entity.update(cx, move |v, cx| {
                     *v = managed;
                     cx.notify();
@@ -245,9 +248,11 @@ mod _gpui_impl {
                 let mut managed = entity.clone_inner(cx);
                 let item = managed.clone_item().to_db();
                 managed.as_mut().metadata = metadata;
-                let mut conn = managed.manager().acquire().await?;
-                cx.background_spawn(async move { item.save(&mut *conn).await })
-                    .await?;
+                let manager = managed.manager();
+                Tokio::spawn(cx, async move {
+                    item.save(&mut *manager.get()?.acquire().await?).await
+                })
+                .await?;
                 entity.update(cx, move |v, cx| {
                     *v = managed;
                     cx.notify();

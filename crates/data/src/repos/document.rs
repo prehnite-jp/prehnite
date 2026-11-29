@@ -126,6 +126,7 @@ mod _gpui_impl {
     use crate::repos::document::DEFAULT_PAGE_SIZE;
     use crate::{Document, DocumentId, DocumentRepository};
     use gpui_kit::{App, AppContext, Task};
+    use gpui_tokio_bridge::Tokio;
     use sqlx::Acquire;
     use tantivy::TantivyDocument;
     use tantivy::collector::TopDocs;
@@ -142,7 +143,8 @@ mod _gpui_impl {
             tags: Vec<impl AsRef<str> + Send + Sync + 'static>, // タグはAND条件
         ) -> Task<crate::Result<Vec<Document>>> {
             let repos = self.clone();
-            cx.background_spawn(async move {
+
+            Tokio::spawn(cx, async move {
                 let manager = repos.manager.get()?;
                 let reader = manager.document_index.reader()?;
                 let searcher = reader.searcher();
@@ -185,19 +187,18 @@ mod _gpui_impl {
         ) -> Task<crate::Result<PrehniteManagedEntity<Document>>> {
             let repos = self.clone();
             cx.spawn(async move |cx| {
-                Ok(cx
-                    .background_spawn(async move {
-                        let mgr = repos.manager.get()?;
-                        let mut conn = mgr.acquire().await?;
-                        let mut tx = conn.begin().await?;
-                        Ok::<_, crate::Error>(
-                            repos
-                                .manager
-                                .manage(repos.fetch_inner(document_id, &mut *tx).await?),
-                        )
-                    })
-                    .await?
-                    .into_entity(cx))
+                Ok(Tokio::spawn(cx, async move {
+                    let mgr = repos.manager.get()?;
+                    let mut conn = mgr.acquire().await?;
+                    let mut tx = conn.begin().await?;
+                    Ok::<_, crate::Error>(
+                        repos
+                            .manager
+                            .manage(repos.fetch_inner(document_id, &mut *tx).await?),
+                    )
+                })
+                .await?
+                .into_entity(cx))
             })
         }
 
@@ -212,17 +213,15 @@ mod _gpui_impl {
                 let manager = repos.manager.get()?;
                 let manager2 = manager.clone();
                 let mut writer = manager.document_index.writer.lock().unwrap();
-                let document = cx
-                    .background_spawn(async move {
-                        let mut conn = manager2.acquire().await?;
-                        let mut tx = conn.begin().await?;
-                        let document = Document::from_db(
-                            DbDocument::create(&mut *tx, &title, &content).await?,
-                        );
-                        tx.commit().await?;
-                        Ok::<_, crate::Error>(document)
-                    })
-                    .await?;
+                let document = Tokio::spawn(cx, async move {
+                    let mut conn = manager2.acquire().await?;
+                    let mut tx = conn.begin().await?;
+                    let document =
+                        Document::from_db(DbDocument::create(&mut *tx, &title, &content).await?);
+                    tx.commit().await?;
+                    Ok::<_, crate::Error>(document)
+                })
+                .await?;
                 writer.add_document(document.clone().try_into_tantivy()?)?;
                 writer.commit()?;
                 Ok(repos.manager.manage(document).into_entity(cx))

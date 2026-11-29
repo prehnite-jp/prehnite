@@ -127,6 +127,7 @@ mod gpui_impl {
     use crate::manager::{DataManagerStore, PrehniteManagedEntity};
     use crate::{TString, Tag, TagId, TagMetadata, TagRepository};
     use gpui_kit::*;
+    use gpui_tokio_bridge::Tokio;
     use serde::{Deserialize, Serialize};
     use sqlx::Acquire;
     use std::collections::BTreeMap;
@@ -189,8 +190,8 @@ mod gpui_impl {
             metadata: Option<TagMetadata>,
         ) -> Task<crate::Result<Tag>> {
             let repos = self.clone();
-            cx.background_spawn(async move {
-                let mut conn = repos.manager.acquire().await?;
+            Tokio::spawn(cx, async move {
+                let mut conn = repos.manager.get()?.acquire().await?;
                 let mut tx = conn.begin().await?;
                 let res = DbTag::fetch_or_create(
                     &title,
@@ -224,8 +225,8 @@ mod gpui_impl {
         /// 全てのタグを取得します。
         pub fn list<C: AppContext>(&self, cx: &mut C) -> Task<crate::Result<Vec<Tag>>> {
             let repos = self.clone();
-            cx.background_spawn(async move {
-                let mut conn = repos.manager.acquire().await?;
+            Tokio::spawn(cx, async move {
+                let mut conn = repos.manager.get()?.acquire().await?;
                 let res = DbTag::fetch_all(&mut *conn).await?;
                 Ok(res.into_iter().map(Tag::from).collect())
             })
@@ -239,20 +240,19 @@ mod gpui_impl {
         ) -> Task<crate::Result<PrehniteManagedEntity<Tag>>> {
             let repos = self.clone();
             cx.spawn(async move |cx| {
-                Ok(cx
-                    .background_spawn(async move {
-                        let mut conn = repos.manager.acquire().await?;
-                        Ok::<_, crate::Error>(
-                            repos.manager.manage::<Tag>(
-                                DbTag::fetch_by_id(tag_id, &mut *conn)
-                                    .await?
-                                    .ok_or(crate::Error::MissingTag(tag_id.to_string()))?
-                                    .into(),
-                            ),
-                        )
-                    })
-                    .await?
-                    .into_entity(cx))
+                Ok(Tokio::spawn(cx, async move {
+                    let mut conn = repos.manager.get()?.acquire().await?;
+                    Ok::<_, crate::Error>(
+                        repos.manager.manage::<Tag>(
+                            DbTag::fetch_by_id(tag_id, &mut *conn)
+                                .await?
+                                .ok_or(crate::Error::MissingTag(tag_id.to_string()))?
+                                .into(),
+                        ),
+                    )
+                })
+                .await?
+                .into_entity(cx))
             })
         }
 
@@ -264,20 +264,19 @@ mod gpui_impl {
         ) -> Task<crate::Result<PrehniteManagedEntity<Tag>>> {
             let repos = self.clone();
             cx.spawn(async move |cx| {
-                Ok(cx
-                    .background_spawn(async move {
-                        let mut conn = repos.manager.acquire().await?;
-                        Ok::<_, crate::Error>(
-                            repos.manager.manage::<Tag>(
-                                DbTag::fetch(&title, &mut *conn)
-                                    .await?
-                                    .ok_or(crate::Error::MissingTag(title.into()))?
-                                    .into(),
-                            ),
-                        )
-                    })
-                    .await?
-                    .into_entity(cx))
+                Ok(Tokio::spawn(cx, async move {
+                    let mut conn = repos.manager.get()?.acquire().await?;
+                    Ok::<_, crate::Error>(
+                        repos.manager.manage::<Tag>(
+                            DbTag::fetch(&title, &mut *conn)
+                                .await?
+                                .ok_or(crate::Error::MissingTag(title.into()))?
+                                .into(),
+                        ),
+                    )
+                })
+                .await?
+                .into_entity(cx))
             })
         }
 

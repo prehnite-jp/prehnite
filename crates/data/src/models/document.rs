@@ -146,12 +146,10 @@ pub enum DeleteStatus {
 
 impl PrehniteManaged<Document> {
     pub async fn delete(&mut self) -> crate::Result<DeleteStatus> {
-        let mut manager_conn = self.manager().acquire().await?;
-        manager_conn
-            .manager()
-            .document_index
-            .delete(self.document_id)?;
-        let mut tx = manager_conn.begin().await?;
+        let manager = self.manager().get()?;
+        manager.document_index.delete(self.document_id)?;
+        let mut conn = manager.acquire().await?;
+        let mut tx = conn.begin().await?;
         if self.deleted {
             if DbDocument::delete(self.document_id, &mut *tx).await? {
                 tx.commit().await?;
@@ -173,21 +171,21 @@ impl PrehniteManaged<Document> {
     pub async fn restore(&mut self) -> crate::Result<()> {
         if self.deleted {
             self.as_mut().deleted = false;
-            let mut conn = self.manager().acquire().await?;
+            let mut conn = self.manager().get()?.acquire().await?;
             self.save(&mut *conn).await?;
         }
         Ok(())
     }
 
     pub async fn update_title(&mut self, title: Option<&str>) -> crate::Result<()> {
-        let mut conn = self.manager().acquire().await?;
+        let mut conn = self.manager().get()?.acquire().await?;
         self.as_mut().title = title.map(Into::into);
         self.save(&mut *conn).await?;
         Ok(())
     }
 
     pub async fn update_content(mut self, content: &str) -> crate::Result<()> {
-        let mut conn = self.manager().acquire().await?;
+        let mut conn = self.manager().get()?.acquire().await?;
         self.as_mut().content = content.into();
         self.save(&mut *conn).await?;
         Ok(())
@@ -198,7 +196,7 @@ impl PrehniteManaged<Document> {
     }
 
     pub async fn add_tag(&mut self, tag_id: TagId) -> crate::Result<()> {
-        let mut conn = self.manager().acquire().await?;
+        let mut conn = self.manager().get()?.acquire().await?;
         if DbRelDocsAndTags::create(self.document_id, tag_id, &mut *conn)
             .await?
             .is_some()
@@ -209,7 +207,7 @@ impl PrehniteManaged<Document> {
     }
 
     pub async fn remove_tag(&mut self, tag_id: TagId) -> crate::Result<()> {
-        let mut conn = self.manager().acquire().await?;
+        let mut conn = self.manager().get()?.acquire().await?;
         DbRelDocsAndTags::delete(self.document_id, tag_id, &mut *conn).await?;
         self.as_mut().tags.retain(|x| *x != tag_id);
         Ok(())
@@ -219,7 +217,7 @@ impl PrehniteManaged<Document> {
         &mut self,
         bg_info_document_id: DocumentId,
     ) -> crate::Result<()> {
-        let mut conn = self.manager().acquire().await?;
+        let mut conn = self.manager().get()?.acquire().await?;
         if DbRelDocsAndBackgroundInfo::create(self.document_id, bg_info_document_id, &mut *conn)
             .await?
             .is_some()
@@ -304,6 +302,7 @@ mod _gpui_impl {
     use crate::{DeleteStatus, Document, DocumentId, TagId, TagList};
     use gpui_kit::component::StyledExt;
     use gpui_kit::*;
+    use gpui_tokio_bridge::Tokio;
     use sqlx::{Acquire, SqliteConnection};
 
     impl RenderOnce for Document {
@@ -342,23 +341,20 @@ mod _gpui_impl {
             let entity = self.clone();
             cx.spawn(async move |cx| {
                 let mut managed = entity.clone_inner(cx);
-                let mut manager_conn = managed.manager().acquire().await?;
-                manager_conn
-                    .manager()
-                    .document_index
-                    .delete(managed.document_id)?;
+                let manager = managed.manager().get()?;
+                manager.document_index.delete(managed.document_id)?;
                 if managed.deleted {
-                    if cx
-                        .background_spawn(async move {
-                            let mut tx = manager_conn.begin().await?;
-                            if DbDocument::delete(managed.document_id, &mut *tx).await? {
-                                tx.commit().await?;
-                                Ok::<_, crate::Error>(true)
-                            } else {
-                                Ok(false)
-                            }
-                        })
-                        .await?
+                    if Tokio::spawn(cx, async move {
+                        let mut conn = manager.acquire().await?;
+                        let mut tx = conn.begin().await?;
+                        if DbDocument::delete(managed.document_id, &mut *tx).await? {
+                            tx.commit().await?;
+                            Ok::<_, crate::Error>(true)
+                        } else {
+                            Ok(false)
+                        }
+                    })
+                    .await?
                     {
                         entity.set_deleted(cx, true);
                         Ok(DeleteStatus::Deleted)
@@ -368,17 +364,17 @@ mod _gpui_impl {
                 } else {
                     managed.as_mut().deleted = true;
                     let item = managed.clone_item();
-                    if cx
-                        .background_spawn(async move {
-                            let mut tx = manager_conn.begin().await?;
-                            if Self::save(item, &mut *tx).await? {
-                                tx.commit().await?;
-                                Ok::<_, crate::Error>(true)
-                            } else {
-                                Ok(false)
-                            }
-                        })
-                        .await?
+                    if Tokio::spawn(cx, async move {
+                        let mut conn = manager.acquire().await?;
+                        let mut tx = conn.begin().await?;
+                        if Self::save(item, &mut *tx).await? {
+                            tx.commit().await?;
+                            Ok::<_, crate::Error>(true)
+                        } else {
+                            Ok(false)
+                        }
+                    })
+                    .await?
                     {
                         entity.update(cx, move |v, cx| {
                             *v = managed;
@@ -398,11 +394,12 @@ mod _gpui_impl {
                 let mut managed = entity.clone_inner(cx);
                 if managed.deleted {
                     managed.as_mut().deleted = false;
-                    let mut conn = managed.manager().acquire().await?;
                     let item = managed.clone_item();
-                    if cx
-                        .background_spawn(async move { Self::save(item, &mut *conn).await })
-                        .await?
+                    let manager = managed.manager();
+                    if Tokio::spawn(cx, async move {
+                        Self::save(item, &mut *manager.get()?.acquire().await?).await
+                    })
+                    .await?
                     {
                         entity.update(cx, move |v, cx| {
                             *v = managed;
@@ -419,12 +416,13 @@ mod _gpui_impl {
             let title = title.map(Into::into);
             cx.spawn(async move |cx| {
                 let mut managed = entity.clone_inner(cx);
-                let mut conn = managed.manager().acquire().await?;
                 managed.as_mut().title = title;
                 let item = managed.clone_item();
-                if cx
-                    .background_spawn(async move { Self::save(item, &mut *conn).await })
-                    .await?
+                let manager = managed.manager();
+                if Tokio::spawn(cx, async move {
+                    Self::save(item, &mut *manager.get()?.acquire().await?).await
+                })
+                .await?
                 {
                     entity.update(cx, move |v, cx| {
                         *v = managed;
@@ -440,12 +438,13 @@ mod _gpui_impl {
             let content = content.into();
             cx.spawn(async move |cx| {
                 let mut managed = entity.clone_inner(cx);
-                let mut conn = managed.manager().acquire().await?;
                 managed.as_mut().content = content;
                 let item = managed.clone_item();
-                if cx
-                    .background_spawn(async move { Self::save(item, &mut *conn).await })
-                    .await?
+                let manager = managed.manager();
+                if Tokio::spawn(cx, async move {
+                    Self::save(item, &mut *manager.get()?.acquire().await?).await
+                })
+                .await?
                 {
                     entity.update(cx, move |v, cx| {
                         *v = managed;
@@ -464,17 +463,20 @@ mod _gpui_impl {
             let entity = self.clone();
             cx.spawn(async move |cx| {
                 let mut managed = entity.clone_inner(cx);
-                let mut conn = managed.manager().acquire().await?;
                 let document_id = managed.document_id;
-                if cx
-                    .background_spawn(async move {
-                        Ok::<_, crate::Error>(
-                            DbRelDocsAndTags::create(document_id, tag_id, &mut *conn)
-                                .await?
-                                .is_some(),
+                let manager = managed.manager();
+                if Tokio::spawn(cx, async move {
+                    Ok::<_, crate::Error>(
+                        DbRelDocsAndTags::create(
+                            document_id,
+                            tag_id,
+                            &mut *manager.get()?.acquire().await?,
                         )
-                    })
-                    .await?
+                        .await?
+                        .is_some(),
+                    )
+                })
+                .await?
                 {
                     managed.as_mut().tags.push(tag_id);
                     entity.update(cx, |v, cx| {
@@ -490,10 +492,15 @@ mod _gpui_impl {
             let entity = self.clone();
             cx.spawn(async move |cx| {
                 let mut managed = entity.clone_inner(cx);
-                let mut conn = managed.manager().acquire().await?;
                 let document_id = managed.document_id;
-                cx.background_spawn(async move {
-                    DbRelDocsAndTags::delete(document_id, tag_id, &mut *conn).await
+                let manager = managed.manager();
+                Tokio::spawn(cx, async move {
+                    DbRelDocsAndTags::delete(
+                        document_id,
+                        tag_id,
+                        &mut *manager.get()?.acquire().await?,
+                    )
+                    .await
                 })
                 .await?;
                 managed.as_mut().tags.retain(|x| *x != tag_id);
@@ -513,21 +520,20 @@ mod _gpui_impl {
             let entity = self.clone();
             cx.spawn(async move |cx| {
                 let mut managed = entity.clone_inner(cx);
-                let mut conn = managed.manager().acquire().await?;
                 let document_id = managed.document_id;
-                if cx
-                    .background_spawn(async move {
-                        Ok::<_, crate::Error>(
-                            DbRelDocsAndBackgroundInfo::create(
-                                document_id,
-                                bg_info_document_id,
-                                &mut *conn,
-                            )
-                            .await?
-                            .is_some(),
+                let manager = managed.manager();
+                if Tokio::spawn(cx, async move {
+                    Ok::<_, crate::Error>(
+                        DbRelDocsAndBackgroundInfo::create(
+                            document_id,
+                            bg_info_document_id,
+                            &mut *manager.get()?.acquire().await?,
                         )
-                    })
-                    .await?
+                        .await?
+                        .is_some(),
+                    )
+                })
+                .await?
                 {
                     managed.as_mut().background_info.push(bg_info_document_id);
                     entity.update(cx, |v, cx| {
@@ -547,12 +553,15 @@ mod _gpui_impl {
             let entity = self.clone();
             cx.spawn(async move |cx| {
                 let mut managed = entity.clone_inner(cx);
-                let manager = managed.manager().get()?;
-                let mut conn = manager.acquire().await?;
                 let document_id = managed.document_id;
-                cx.background_spawn(async move {
-                    DbRelDocsAndBackgroundInfo::delete(document_id, bg_info_document_id, &mut *conn)
-                        .await
+                let manager = managed.manager();
+                Tokio::spawn(cx, async move {
+                    DbRelDocsAndBackgroundInfo::delete(
+                        document_id,
+                        bg_info_document_id,
+                        &mut *manager.get()?.acquire().await?,
+                    )
+                    .await
                 })
                 .await?;
                 managed
