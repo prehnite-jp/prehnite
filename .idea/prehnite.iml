@@ -17,6 +17,7 @@
       <sourceFolder url="file://$MODULE_DIR$/crates/prehnite-data-gpui-bridge/src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/crates/prehnite/src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/crates/shared/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/crates/gpui-tokio-bridge/src" isTestSource="false" />
       <excludeFolder url="file://$MODULE_DIR$/.idea/dataSources" />
       <excludeFolder url="file://$MODULE_DIR$/target" />
       <excludeFolder url="file://$MODULE_DIR$/crates/shared/target" />
