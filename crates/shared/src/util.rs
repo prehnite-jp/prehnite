@@ -1,10 +1,11 @@
-
+#[cfg(feature = "gpui")]
 pub trait ToGpui {
     type GpuiType;
 
     fn to_gpui(&self) -> Self::GpuiType;
 }
 
+#[cfg(feature = "gpui")]
 impl ToGpui for palette::Hsla {
     type GpuiType = gpui_kit::Hsla;
 
