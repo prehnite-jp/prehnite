@@ -15,7 +15,7 @@ use crate::database::schema::document::DbDocument;
 use crate::manager::weak_inner_data_manager::WeakInnerDataManager;
 use crate::{BinderRepository, DocumentRepository, PrehniteDataOptions, TagRepository};
 #[cfg(feature = "gpui")]
-pub use _gpui_impl::DataManagerStore;
+pub use _gpui_impl::{DataManagerStore, DataManagerStoreState};
 pub use document_index::*;
 pub use managed::*;
 
@@ -125,9 +125,8 @@ mod _impl {
 #[cfg(feature = "gpui")]
 mod _gpui_impl {
     use crate::manager::DataManager;
-    use crate::manager::inner_data_manager::InnerDataManager;
     use crate::{PrehniteDataOptions, TagStore};
-    use gpui_kit::{AppContext, Global, Subscription, Task};
+    use gpui_kit::{AppContext, BorrowAppContext, Entity, Global, Subscription, Task};
     use gpui_tokio_bridge::Tokio;
     use std::ops::Deref;
     use std::path::Path;
@@ -135,15 +134,24 @@ mod _gpui_impl {
     use tracing_unwrap::ResultExt;
 
     #[derive(Debug, Default)]
-    pub struct DataManagerStore(Option<Arc<DataManager>>);
+    pub struct DataManagerStore {
+        inner: Option<Arc<DataManager>>,
+    }
+
     impl DataManagerStore {
-        pub(crate) fn global(cx: &mut gpui_kit::App) -> &DataManagerStore {
+        pub(crate) fn global(cx: &gpui_kit::App) -> &DataManagerStore {
             cx.global()
         }
 
         pub(crate) fn init(cx: &mut gpui_kit::App) {
+            let is_opened = DataManagerStoreState::new(cx);
+            cx.set_global(is_opened.clone());
             cx.set_global(Self::default());
             Self::observe_global(cx, move |cx| {
+                is_opened.update(cx, |x, cx| {
+                    *x = Self::get(cx).is_ok();
+                    cx.notify()
+                });
                 TagStore::reload(cx).ok_or_log();
             })
             .detach();
@@ -157,32 +165,59 @@ mod _gpui_impl {
         }
 
         pub fn update(cx: &mut gpui_kit::App, manager: DataManager) -> crate::Result<()> {
-            cx.set_global(Self(Some(Arc::new(manager))));
+            cx.update_global::<Self, _>(|g, _cx| {
+                g.inner = Some(Arc::new(manager));
+            });
             Ok(())
         }
 
         pub fn close(cx: &mut gpui_kit::App) {
-            cx.set_global(Self::default());
+            cx.update_global::<Self, _>(|g, _cx| {
+                g.inner = None;
+            });
             TagStore::clear(cx);
         }
 
-        pub fn get(cx: &mut gpui_kit::App) -> crate::Result<&DataManager> {
+        pub fn get(cx: &gpui_kit::App) -> crate::Result<&DataManager> {
             Self::global(cx)
-                .0
+                .inner
                 .as_ref()
                 .map(Deref::deref)
                 .ok_or(crate::Error::GlobalDataManagerNotOpened)
         }
 
-        pub(crate) fn get_owned(cx: &mut gpui_kit::App) -> crate::Result<Arc<DataManager>> {
+        pub(crate) fn get_owned(cx: &gpui_kit::App) -> crate::Result<Arc<DataManager>> {
             Self::global(cx)
-                .0
+                .inner
                 .clone()
                 .ok_or(crate::Error::GlobalDataManagerNotOpened)
+        }
+
+        pub fn is_opened(cx: &gpui_kit::App) -> DataManagerStoreState {
+            cx.global::<DataManagerStoreState>().clone()
         }
     }
 
     impl Global for DataManagerStore {}
+
+    #[derive(Clone, Debug)]
+    pub struct DataManagerStoreState(Entity<bool>);
+
+    impl Deref for DataManagerStoreState {
+        type Target = Entity<bool>;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl DataManagerStoreState {
+        fn new(cx: &mut gpui_kit::App) -> Self {
+            Self(cx.new(|_| false))
+        }
+    }
+
+    impl Global for DataManagerStoreState {}
 
     impl DataManager {
         pub fn open_or_create<C: AppContext>(
@@ -192,8 +227,7 @@ mod _gpui_impl {
         ) -> Task<crate::Result<Self>> {
             let db_path = db_path.as_ref().to_path_buf();
             Tokio::spawn(cx, async move {
-                let inner = Arc::new(InnerDataManager::open_or_create(db_path, data_options).await?);
-                Ok(Self(inner))
+                Ok(Self::impl_open_or_create(db_path, data_options).await?)
             })
         }
 

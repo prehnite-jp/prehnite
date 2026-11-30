@@ -46,7 +46,7 @@ define_path!(
     cache_dir {
         app_local_dir().join("caches")
     }
-    index_dir {
+    index_cache_dir {
         cache_dir().join("index")
     }
     prehnite_docs_dir {
