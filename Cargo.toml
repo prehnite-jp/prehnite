@@ -28,7 +28,7 @@ strum = { version = "0.28", features = ["derive"] }
 indexmap = { version = "2", features = ["serde"] }
 fallible-iterator = "0.3.0"
 tantivy = { version = "0.27" }
-lindera-tantivy = { version = "6", features = ["embed-ipadic"] }
+lindera-tantivy = { version = "7", features = ["embed-ipadic"] }
 derive_builder = "0.20.2"
 lindera = "7"
 random_color = { version = "1", features = ["palette_support"] }
