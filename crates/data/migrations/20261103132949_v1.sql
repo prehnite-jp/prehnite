@@ -7,7 +7,7 @@ CREATE TABLE metadata -- Metadata
 CREATE TABLE documents
 (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    title      BLOB      NOT NULL,
+    title      BLOB,
     content    BLOB      NOT NULL,
     deleted    BOOLEAN   NOT NULL,
     created_at TIMESTAMP NOT NULL,
