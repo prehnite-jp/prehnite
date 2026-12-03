@@ -45,7 +45,8 @@ rust-i18n = "4"
 dirs = "7"
 gpui-tokio-bridge = { version = "0.1.0", path = "./crates/gpui-tokio-bridge" }
 sys-locale = "0.3"
-prehnite-shared-actions = { version = "0.1.0", path = "./crates/shared-actions" }
+rfd = "0.18"
+raw-window-handle = "0.6"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

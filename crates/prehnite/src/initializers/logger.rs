@@ -58,7 +58,7 @@ fn add_directive(env_filter: EnvFilter, directive: Directive) -> EnvFilter {
 }
 
 /// ロガーを初期化します。
-pub fn init_logger() -> anyhow::Result<()> {
+pub fn init() -> anyhow::Result<()> {
     let log_dir = log_dir();
     let default_log_filter: EnvFilter = DEFAULT_LOG_FILTER
         .iter()

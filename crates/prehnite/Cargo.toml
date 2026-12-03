@@ -21,4 +21,5 @@ tracing-subscriber.workspace = true
 tracing-appender.workspace = true
 gpui-tokio-bridge.workspace = true
 sys-locale.workspace = true
-prehnite-shared-actions.workspace = true
+rfd.workspace = true
+strum.workspace = true

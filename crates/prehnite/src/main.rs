@@ -1,29 +1,36 @@
-mod font;
-mod logger;
+pub mod actions;
+pub mod components;
+mod initializers;
+pub mod views;
 
-use crate::font::init_font;
-use crate::logger::init_logger;
+use crate::initializers::pre_init;
+use crate::views::main_window_view::MainWindowView;
 use gpui_kit::*;
-use prehnite_data::init_prehnite_data;
-use prehnite_shared::{init_paths, init_shared, init_tokio};
 use tracing_unwrap::ResultExt;
 
 rust_i18n::i18n!("locales", fallback = "en");
-fn init_i18n() {
-    use gpui_kit::component as gpui_component;
-    rust_i18n::extend!(gpui_component);
-}
 
 fn main() {
-    init_tokio();
-    init_paths().expect_or_log("failed to create dirs.");
-    init_logger().expect_or_log("failed to initialize logger.");
+    pre_init();
     application().run(|cx| {
-        init_i18n();
-        init(cx);
-        init_shared(cx).expect_or_log("Failed to initialize shared.");
-        init_font(cx).expect_or_log("Failed to initialize font.");
-        init_prehnite_data(cx);
-        // ここにウインドウを記述する。
+        initializers::init(cx);
+        open_window(WindowOptions::default(), cx, MainWindowView::new)
+            .expect_or_log("Failed to open window");
+        #[cfg(debug_assertions)]
+        open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds {
+                    size: Size {
+                        width: 250.0.into(),
+                        height: 250.0.into(),
+                    },
+                    ..Bounds::default()
+                })),
+                ..WindowOptions::default()
+            },
+            cx,
+            views::debug::DebugView::new,
+        )
+        .expect_or_log("Failed to open window");
     });
 }

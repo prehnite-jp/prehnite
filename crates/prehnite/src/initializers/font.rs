@@ -3,16 +3,16 @@ use gpui_kit::component::Theme;
 use gpui_kit::private::anyhow;
 use std::borrow::Cow;
 
-pub fn init_font(cx: &mut App) -> anyhow::Result<()> {
+pub fn init(cx: &mut App) -> anyhow::Result<()> {
     cx.text_system().add_fonts(vec![
         Cow::Borrowed(
-            include_bytes!("../assets/font/Sawarabi_Gothic/SawarabiGothic-Regular.ttf").as_slice(),
+            include_bytes!("../../assets/font/Sawarabi_Gothic/SawarabiGothic-Regular.ttf").as_slice(),
         ),
         Cow::Borrowed(
-            include_bytes!("../assets/font/Roboto/Roboto-VariableFont_wdth,wght.ttf").as_slice(),
+            include_bytes!("../../assets/font/Roboto/Roboto-VariableFont_wdth,wght.ttf").as_slice(),
         ),
         Cow::Borrowed(
-            include_bytes!("../assets/font/Roboto/Roboto-Italic-VariableFont_wdth,wght.ttf")
+            include_bytes!("../../assets/font/Roboto/Roboto-Italic-VariableFont_wdth,wght.ttf")
                 .as_slice(),
         ),
     ])?;

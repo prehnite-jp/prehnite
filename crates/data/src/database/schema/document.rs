@@ -1,7 +1,7 @@
 use crate::DocumentId;
 use crate::database::zstd_compressed_blob::ZstdCompressedBlob;
-use jiff_sqlx::ToSqlx;
 use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{FromRow, SqliteConnection, query, query_as};
 
 #[derive(FromRow, Debug, Clone)]
@@ -27,12 +27,12 @@ impl DbDocument {
 
     pub(crate) async fn create(
         conn: &mut SqliteConnection,
-        title: &str,
+        title: Option<&str>,
         content: &str,
     ) -> crate::Result<Self> {
         let now = jiff_sqlx::Timestamp::from(Timestamp::now());
         Ok(query_as("INSERT INTO documents(title, content, deleted, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4) RETURNING *")
-            .bind(ZstdCompressedBlob::from(title.as_bytes().to_vec()))
+            .bind(title.map(|title|ZstdCompressedBlob::from(title.as_bytes().to_vec())))
             .bind(ZstdCompressedBlob::from(content.as_bytes().to_vec()))
             .bind(false)
             .bind(now)
@@ -67,14 +67,10 @@ impl DbDocument {
             > 0)
     }
 
-    pub(crate) async fn fetch_all(
-        conn: &mut SqliteConnection,
-    ) -> crate::Result<Vec<Self>> {
-        Ok(
-            query_as("SELECT * FROM documents WHERE NOT deleted")
-                .fetch_all(conn)
-                .await?,
-        )
+    pub(crate) async fn fetch_all(conn: &mut SqliteConnection) -> crate::Result<Vec<Self>> {
+        Ok(query_as("SELECT * FROM documents WHERE NOT deleted")
+            .fetch_all(conn)
+            .await?)
     }
 
     pub(crate) async fn fetch_diff_all(

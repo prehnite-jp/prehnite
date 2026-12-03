@@ -1,0 +1,53 @@
+_version: 2
+app-menu:
+  file:
+    en: File
+    ja-JP: ファイル
+    new:
+      en: New
+      ja-JP: 新規
+      project:
+        en: Project
+        ja-JP: プロジェクト
+      document:
+        en: Document
+        ja-JP: ドキュメント
+      tag:
+        en: Tag
+        ja-JP: タグ
+      binder:
+        en: Binder
+        ja-JP: バインダー
+    open:
+      en: Open
+      ja-JP: 開く
+    close:
+      en: Close
+      ja-JP: 閉じる
+    settings:
+      en: Settings
+      ja-JP: 設定
+    exit:
+      en: Exit
+      ja-JP: 終了
+  edit:
+    en: Edit
+    ja-JP: 編集
+    undo:
+      en: Undo
+      ja-JP: 元に戻す
+    redo:
+      en: Redo
+      ja-JP: やり直す
+    cut:
+      en: Cut
+      ja-JP: 切り取り
+    copy:
+      en: Copy
+      ja-JP: コピー
+    paste:
+      en: Paste
+      ja-JP: 貼り付け
+    delete:
+      en: Delete
+      ja-JP: 削除

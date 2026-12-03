@@ -102,7 +102,7 @@ mod _impl {
 
         pub async fn create(
             &self,
-            title: &str,
+            title: Option<&str>,
             content: &str,
         ) -> crate::Result<PrehniteManaged<Document>> {
             let manager = self.manager.get()?;
@@ -205,7 +205,7 @@ mod _gpui_impl {
         pub fn create(
             &self,
             cx: &mut App,
-            title: String,
+            title: Option<String>,
             content: String,
         ) -> Task<crate::Result<PrehniteManagedEntity<Document>>> {
             let repos = self.clone();
@@ -216,8 +216,10 @@ mod _gpui_impl {
                 let document = Tokio::spawn(cx, async move {
                     let mut conn = manager2.acquire().await?;
                     let mut tx = conn.begin().await?;
-                    let document =
-                        Document::from_db(DbDocument::create(&mut *tx, &title, &content).await?);
+                    let document = Document::from_db(
+                        DbDocument::create(&mut *tx, title.as_ref().map(|x| x.as_str()), &content)
+                            .await?,
+                    );
                     tx.commit().await?;
                     Ok::<_, crate::Error>(document)
                 })
