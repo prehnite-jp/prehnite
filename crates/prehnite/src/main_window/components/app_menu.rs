@@ -1,4 +1,4 @@
-use crate::actions::app_menu;
+use super::super::actions::app_menu;
 use gpui_kit::base::GlobalState;
 use gpui_kit::{App, Menu, MenuItem, NoAction, OsAction, OwnedMenu};
 use prehnite_data::manager::DataManagerStore;

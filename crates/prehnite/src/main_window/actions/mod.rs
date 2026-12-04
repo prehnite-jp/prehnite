@@ -25,7 +25,7 @@ fn open_data_manager(
 
 pub mod app_menu {
     pub mod file {
-        use crate::actions::open_data_manager;
+        use crate::main_window::actions::open_data_manager;
         use gpui_kit::{App, actions};
         use prehnite_data::manager::DataManagerStore;
         use tracing_unwrap::ResultExt;

@@ -1,9 +1,12 @@
-use crate::components::statusbar::PrehniteStatusbar;
-use crate::components::toolbar::PrehniteToolbar;
+use components::statusbar::PrehniteStatusbar;
+use components::toolbar::PrehniteToolbar;
 use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::separator::Separator;
 use gpui_kit::*;
 use prehnite_data::manager::{DataManagerStore, DataManagerStoreState};
+
+mod actions;
+pub(crate) mod components;
 
 pub struct MainWindowView {
     app_menu_bar: Entity<AppMenuBar>,

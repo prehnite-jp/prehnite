@@ -1,5 +1,4 @@
-use crate::actions;
-use crate::components::app_menu::AppMenu;
+use super::main_window::components::app_menu::AppMenu;
 use gpui_kit::App;
 use prehnite_data::init_prehnite_data;
 use prehnite_shared::{init_paths, init_shared};
@@ -21,6 +20,5 @@ pub(super) fn init(cx: &mut App) {
     i18n::init();
     gpui_kit::init(cx);
     font::init(cx).expect_or_log("Failed to initialize font.");
-    actions::init(cx);
     AppMenu::init(cx);
 }
