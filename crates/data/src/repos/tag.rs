@@ -128,11 +128,25 @@ mod gpui_impl {
     use crate::{TString, Tag, TagId, TagMetadata, TagRepository};
     use gpui_kit::*;
     use gpui_tokio_bridge::Tokio;
+    use prehnite_initializer::{Initializer, register_init};
     use serde::{Deserialize, Serialize};
     use sqlx::Acquire;
     use std::collections::BTreeMap;
     use std::ops::Deref;
     use tracing_unwrap::ResultExt;
+
+    #[derive(Default)]
+    struct TagStoreInitializer;
+    register_init!(TagStoreInitializer);
+    impl Initializer for TagStoreInitializer {
+        const INITIALIZER_ID: &'static str = "tag_store";
+        const DEPENDENCIES: &'static [&'static str] = &[];
+
+        fn init(cx: &mut App) -> Result<()> {
+            cx.set_global(TagStore::default());
+            Ok(())
+        }
+    }
 
     #[derive(Clone, Debug, Default)]
     pub struct TagStore(BTreeMap<TagId, Tag>);
@@ -146,10 +160,6 @@ mod gpui_impl {
     }
 
     impl TagStore {
-        pub(crate) fn init(cx: &mut App) {
-            cx.set_global(Self::default());
-        }
-
         pub fn reload(cx: &mut App) -> crate::Result<()> {
             let data_manager = DataManagerStore::get_owned(cx)?;
             cx.spawn(async move |cx| {

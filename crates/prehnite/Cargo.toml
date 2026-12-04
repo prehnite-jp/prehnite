@@ -23,3 +23,5 @@ gpui-tokio-bridge.workspace = true
 sys-locale.workspace = true
 rfd.workspace = true
 strum.workspace = true
+inventory.workspace = true
+prehnite-initializer = { workspace = true, features = ["initializing"] }

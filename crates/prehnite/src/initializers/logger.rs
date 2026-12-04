@@ -7,8 +7,12 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::filter::Directive;
 use tracing_subscriber::fmt::writer::MakeWriterExt;
 
+use prehnite_initializer::{PreInitializer, register_pre_init};
 pub use rolling::InitError;
 
+#[cfg(debug_assertions)]
+const DEFAULT_LOG_LEVEL: &str = "debug";
+#[cfg(not(debug_assertions))]
 const DEFAULT_LOG_LEVEL: &str = "info";
 
 #[cfg(debug_assertions)]
@@ -57,35 +61,43 @@ fn add_directive(env_filter: EnvFilter, directive: Directive) -> EnvFilter {
     env_filter.add_directive(directive)
 }
 
-/// ロガーを初期化します。
-pub fn init() -> anyhow::Result<()> {
-    let log_dir = log_dir();
-    let default_log_filter: EnvFilter = DEFAULT_LOG_FILTER
-        .iter()
-        .map(|v| v.parse().unwrap())
-        .fold(default_env_filter(), add_directive);
+#[derive(Default)]
+struct LoggerInitializer;
+register_pre_init!(LoggerInitializer);
+impl PreInitializer for LoggerInitializer {
+    const INITIALIZER_ID: &'static str = "logger";
+    const DEPENDENCIES: &'static [&'static str] = &[];
 
-    let stdout_logger = std::io::stdout.with_max_level(STDOUT_LOG_LEVEL);
-    let stderr_logger = std::io::stderr.with_max_level(STDERR_LOG_LEVEL);
-    let error_appender = appender(ROTATION_CYCLE, &log_dir, ERROR_LOG_FILENAME)?
-        .with_max_level(ERROR_LOG_FILE_LEVEL);
-    let info_appender =
-        appender(ROTATION_CYCLE, &log_dir, INFO_LOG_FILENAME)?.with_max_level(INFO_LOG_FILE_LEVEL);
+    fn init() -> anyhow::Result<()> {
+        let log_dir = log_dir();
+        let default_log_filter: EnvFilter = DEFAULT_LOG_FILTER
+            .iter()
+            .map(|v| v.parse().unwrap())
+            .fold(default_env_filter(), add_directive);
 
-    let info_debug_appender = info_appender;
-    #[cfg(debug_assertions)]
-    let info_debug_appender = info_debug_appender
-        .or_else(rolling::never(&log_dir, DEBUG_LOG_FILENAME).with_max_level(DEBUG_LOG_FILE_LEVEL));
+        let stdout_logger = std::io::stdout.with_max_level(STDOUT_LOG_LEVEL);
+        let stderr_logger = std::io::stderr.with_max_level(STDERR_LOG_LEVEL);
+        let error_appender = appender(ROTATION_CYCLE, &log_dir, ERROR_LOG_FILENAME)?
+            .with_max_level(ERROR_LOG_FILE_LEVEL);
+        let info_appender = appender(ROTATION_CYCLE, &log_dir, INFO_LOG_FILENAME)?
+            .with_max_level(INFO_LOG_FILE_LEVEL);
 
-    let writer = stderr_logger
-        .or_else(stdout_logger)
-        .and(error_appender.or_else(info_debug_appender));
+        let info_debug_appender = info_appender;
+        #[cfg(debug_assertions)]
+        let info_debug_appender = info_debug_appender.or_else(
+            rolling::never(&log_dir, DEBUG_LOG_FILENAME).with_max_level(DEBUG_LOG_FILE_LEVEL),
+        );
 
-    Ok(tracing_subscriber::fmt::fmt()
-        .with_env_filter(default_log_filter)
-        .with_ansi(false)
-        .with_file(cfg!(debug_assertions))
-        .with_line_number(cfg!(debug_assertions))
-        .with_writer(writer)
-        .init())
+        let writer = stderr_logger
+            .or_else(stdout_logger)
+            .and(error_appender.or_else(info_debug_appender));
+
+        Ok(tracing_subscriber::fmt::fmt()
+            .with_env_filter(default_log_filter)
+            .with_ansi(false)
+            .with_file(cfg!(debug_assertions))
+            .with_line_number(cfg!(debug_assertions))
+            .with_writer(writer)
+            .init())
+    }
 }

@@ -20,9 +20,3 @@ pub use tantivy::tokenizer::*;
 pub type TString = String;
 #[cfg(feature = "gpui")]
 pub type TString = gpui_kit::SharedString;
-
-#[cfg(feature = "gpui")]
-pub fn init_prehnite_data(cx: &mut gpui_kit::App) {
-    DataManagerStore::init(cx);
-    TagStore::init(cx);
-}

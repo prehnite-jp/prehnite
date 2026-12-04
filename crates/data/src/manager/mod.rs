@@ -128,10 +128,34 @@ mod _gpui_impl {
     use crate::{PrehniteDataOptions, TagStore};
     use gpui_kit::{AppContext, BorrowAppContext, Entity, Global, Subscription, Task};
     use gpui_tokio_bridge::Tokio;
+    use prehnite_initializer::{Initializer, register_init};
     use std::ops::Deref;
     use std::path::Path;
     use std::sync::Arc;
     use tracing_unwrap::ResultExt;
+
+    #[derive(Default)]
+    struct DataManagerStoreInitializer;
+    register_init!(DataManagerStoreInitializer);
+    impl Initializer for DataManagerStoreInitializer {
+        const INITIALIZER_ID: &'static str = "data_manager";
+        const DEPENDENCIES: &'static [&'static str] = &["tag_store"];
+
+        fn init(cx: &mut gpui_kit::App) -> gpui_kit::Result<()> {
+            let is_opened = DataManagerStoreState::new(cx);
+            cx.set_global(is_opened.clone());
+            cx.set_global(DataManagerStore::default());
+            DataManagerStore::observe_global(cx, move |cx| {
+                is_opened.update(cx, |x, cx| {
+                    *x = DataManagerStore::get(cx).is_ok();
+                    cx.notify()
+                });
+                TagStore::reload(cx).ok_or_log();
+            })
+            .detach();
+            Ok(())
+        }
+    }
 
     #[derive(Debug, Default)]
     pub struct DataManagerStore {
@@ -141,20 +165,6 @@ mod _gpui_impl {
     impl DataManagerStore {
         pub(crate) fn global(cx: &gpui_kit::App) -> &DataManagerStore {
             cx.global()
-        }
-
-        pub(crate) fn init(cx: &mut gpui_kit::App) {
-            let is_opened = DataManagerStoreState::new(cx);
-            cx.set_global(is_opened.clone());
-            cx.set_global(Self::default());
-            Self::observe_global(cx, move |cx| {
-                is_opened.update(cx, |x, cx| {
-                    *x = Self::get(cx).is_ok();
-                    cx.notify()
-                });
-                TagStore::reload(cx).ok_or_log();
-            })
-            .detach();
         }
 
         pub fn observe_global(

@@ -13,13 +13,26 @@ impl JoinAppBasePath for PathBuf {
     }
 }
 
+#[cfg(feature = "initializer")]
+#[derive(Default)]
+struct PathInitializer;
+
+#[cfg(feature = "initializer")]
+prehnite_initializer::register_pre_init!(PathInitializer);
+
 macro_rules! define_path {
     ($($name:ident $body:block)*) => {
-        pub fn init_paths() -> std::io::Result<()> {
-            $(
-            create_dir_all($name())?;
-            )*
-            Ok(())
+        #[cfg(feature = "initializer")]
+        impl prehnite_initializer::PreInitializer for PathInitializer {
+            const INITIALIZER_ID: &'static str = "path";
+            const DEPENDENCIES: &'static [&'static str] = &[];
+
+            fn init() -> gpui_kit::Result<()> {
+                $(
+                create_dir_all($name())?;
+                )*
+                Ok(())
+            }
         }
         $(
         pub fn $name ()->PathBuf {
