@@ -17,7 +17,7 @@ pub use pre_init::{PreInit, PreInitializer};
 #[cfg(feature = "init")]
 macro_rules! register_init {
     ($initializer:ty) => {
-        ::prehnite_initializer::inventory::submit! { ::prehnite_initializer::Init::new::<$initializer>() }
+        $crate::inventory::submit! { $crate::Init::new::<$initializer>() }
     };
 }
 
@@ -25,6 +25,6 @@ macro_rules! register_init {
 #[cfg(feature = "pre_init")]
 macro_rules! register_pre_init {
     ($initializer:ty) => {
-        ::prehnite_initializer::inventory::submit! { ::prehnite_initializer::PreInit::new::<$initializer>() }
+        $crate::inventory::submit! { $crate::PreInit::new::<$initializer>() }
     };
 }
