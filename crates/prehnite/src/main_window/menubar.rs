@@ -1,10 +1,10 @@
-use gpui_kit::{App, Menu, MenuItem, NoAction, OsAction, OwnedMenu};
-use gpui_kit::base::GlobalState;
-use rust_i18n::t;
-use prehnite_initializer::{register_init, Initializer};
-use prehnite_shared::actions::Exit;
 use crate::main_window::actions;
-use crate::main_window::actions::{CloseProject, NewProject, OpenProject};
+use gpui_kit::base::GlobalState;
+use gpui_kit::{App, Menu, MenuItem, NoAction, OsAction, OwnedMenu};
+use prehnite_data::actions::{CloseProject, NewProject, OpenProject};
+use prehnite_initializer::{Initializer, register_init};
+use prehnite_shared::actions::Exit;
+use rust_i18n::t;
 
 #[derive(Default)]
 struct AppMenuInitializer;

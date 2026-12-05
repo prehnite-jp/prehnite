@@ -1,5 +1,4 @@
 use crate::editor::EditorView;
-use crate::main_window::actions::{CloseProject, NewProject, OpenProject};
 use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::separator::Separator;
 use gpui_kit::*;
@@ -45,11 +44,14 @@ impl MainWindowView {
 impl Render for MainWindowView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .on_action(NewProject::handle)
-            .on_action(OpenProject::handle)
-            .on_action(CloseProject::handle)
-            .child(self.app_menu_bar.clone())
-            .child(Separator::horizontal())
-            .child(self.editor.clone())
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .child(self.app_menu_bar.clone())
+                    .child(Separator::horizontal().flex_auto()),
+            )
+            .child(div().child(self.editor.clone()).flex_1())
+            .h_full()
     }
 }

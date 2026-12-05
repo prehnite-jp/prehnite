@@ -1,29 +1,29 @@
-mod statusbar;
 mod toolbar;
 
-use crate::editor::statusbar::PrehniteStatusbar;
 use crate::editor::toolbar::PrehniteToolbar;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::Icon;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::empty::{
+    EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle,
+};
 use gpui_kit::component::separator::Separator;
 use gpui_kit::*;
+use prehnite_data::actions::{NewProject, OpenProject};
 use prehnite_data::manager::{DataManagerStore, DataManagerStoreState};
+use rust_i18n::t;
 
 #[derive(Debug)]
 pub struct EditorView {
     toolbar: Entity<PrehniteToolbar>,
-    statusbar: Entity<PrehniteStatusbar>,
     is_opened: DataManagerStoreState,
 }
 
 impl EditorView {
     pub fn new(cx: &mut App) -> Entity<Self> {
         let toolbar = cx.new(|_| PrehniteToolbar);
-        let statusbar = cx.new(|_| PrehniteStatusbar);
         let is_opened = DataManagerStore::is_opened(cx);
-        cx.new(|_| Self {
-            toolbar,
-            statusbar,
-            is_opened,
-        })
+        cx.new(|_| Self { toolbar, is_opened })
     }
 
     fn main_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -39,7 +39,45 @@ impl EditorView {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        div().id("not-opened")
+        div()
+            .id("not-opened")
+            .child(
+                component::empty::Empty::new()
+                    .header(
+                        EmptyHeader::new()
+                            .media(
+                                EmptyMedia::new()
+                                    .with_variant(EmptyMediaVariant::Icon)
+                                    .child(Icon::new(IconName::Folder)),
+                            )
+                            .title(EmptyTitle::new().child(t!("editor.not-opened")))
+                            .description(
+                                EmptyDescription::new().child(t!("editor.not-opened.description")),
+                            ),
+                    )
+                    .content(
+                        EmptyContent::new()
+                            .flex_row()
+                            .flex_wrap()
+                            .justify_center()
+                            .gap_2()
+                            .child(
+                                Button::new("new")
+                                    .label(t!("editor.not-opened.new"))
+                                    .on_click(|_, window, cx| {
+                                        window.dispatch_action(Box::new(NewProject), cx)
+                                    }),
+                            )
+                            .child(
+                                Button::new("open")
+                                    .label(t!("editor.not-opened.open"))
+                                    .on_click(|_, window, cx| {
+                                        window.dispatch_action(Box::new(OpenProject), cx)
+                                    }),
+                            ),
+                    ),
+            )
+            .h_full()
     }
 
     fn data_manager_opened(
@@ -54,9 +92,16 @@ impl EditorView {
 impl Render for EditorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .child(self.toolbar.clone())
-            .child(self.main_pane(window, cx))
-            .child(Separator::horizontal())
-            .child(self.statusbar.clone())
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .child(self.toolbar.clone())
+                    .child(Separator::horizontal())
+                    .flex_auto(),
+            )
+            .child(self.main_pane(window, cx).flex_1())
+            .h_full()
+            .debug()
     }
 }

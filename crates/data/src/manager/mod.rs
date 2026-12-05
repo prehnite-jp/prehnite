@@ -123,14 +123,15 @@ mod _impl {
 }
 
 #[cfg(feature = "gpui")]
-mod _gpui_impl {
+pub(crate) mod _gpui_impl {
     use crate::manager::DataManager;
     use crate::{PrehniteDataOptions, TagStore};
-    use gpui_kit::{AppContext, BorrowAppContext, Entity, Global, Subscription, Task};
+    use gpui_kit::*;
     use gpui_tokio_bridge::Tokio;
     use prehnite_initializer::{Initializer, register_init};
+    use std::fs::remove_file;
     use std::ops::Deref;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
     use tracing_unwrap::ResultExt;
 
@@ -141,7 +142,10 @@ mod _gpui_impl {
         const INITIALIZER_ID: &'static str = "data_manager";
         const DEPENDENCIES: &'static [&'static str] = &["tag_store"];
 
-        fn init(cx: &mut gpui_kit::App) -> gpui_kit::Result<()> {
+        fn init(cx: &mut App) -> Result<()> {
+            cx.on_action(NewProject::handle);
+            cx.on_action(OpenProject::handle);
+            cx.on_action(CloseProject::handle);
             let is_opened = DataManagerStoreState::new(cx);
             cx.set_global(is_opened.clone());
             cx.set_global(DataManagerStore::default());
@@ -163,32 +167,29 @@ mod _gpui_impl {
     }
 
     impl DataManagerStore {
-        pub(crate) fn global(cx: &gpui_kit::App) -> &DataManagerStore {
+        pub(crate) fn global(cx: &App) -> &DataManagerStore {
             cx.global()
         }
 
-        pub fn observe_global(
-            cx: &mut gpui_kit::App,
-            f: impl FnMut(&mut gpui_kit::App) + 'static,
-        ) -> Subscription {
+        pub fn observe_global(cx: &mut App, f: impl FnMut(&mut App) + 'static) -> Subscription {
             cx.observe_global::<Self>(f)
         }
 
-        pub fn update(cx: &mut gpui_kit::App, manager: DataManager) -> crate::Result<()> {
+        pub fn update(cx: &mut App, manager: DataManager) -> crate::Result<()> {
             cx.update_global::<Self, _>(|g, _cx| {
                 g.inner = Some(Arc::new(manager));
             });
             Ok(())
         }
 
-        pub fn close(cx: &mut gpui_kit::App) {
+        pub fn close(cx: &mut App) {
             cx.update_global::<Self, _>(|g, _cx| {
                 g.inner = None;
             });
             TagStore::clear(cx);
         }
 
-        pub fn get(cx: &gpui_kit::App) -> crate::Result<&DataManager> {
+        pub fn get(cx: &App) -> crate::Result<&DataManager> {
             Self::global(cx)
                 .inner
                 .as_ref()
@@ -196,14 +197,14 @@ mod _gpui_impl {
                 .ok_or(crate::Error::GlobalDataManagerNotOpened)
         }
 
-        pub(crate) fn get_owned(cx: &gpui_kit::App) -> crate::Result<Arc<DataManager>> {
+        pub(crate) fn get_owned(cx: &App) -> crate::Result<Arc<DataManager>> {
             Self::global(cx)
                 .inner
                 .clone()
                 .ok_or(crate::Error::GlobalDataManagerNotOpened)
         }
 
-        pub fn is_opened(cx: &gpui_kit::App) -> DataManagerStoreState {
+        pub fn is_opened(cx: &App) -> DataManagerStoreState {
             cx.global::<DataManagerStoreState>().clone()
         }
     }
@@ -222,7 +223,7 @@ mod _gpui_impl {
     }
 
     impl DataManagerStoreState {
-        fn new(cx: &mut gpui_kit::App) -> Self {
+        fn new(cx: &mut App) -> Self {
             Self(cx.new(|_| false))
         }
     }
@@ -250,6 +251,75 @@ mod _gpui_impl {
             Tokio::spawn(cx, async move {
                 (&Self(inner)).impl_regenerate_document_index().await
             })
+        }
+    }
+
+    fn open_data_manager(
+        cx: &mut App,
+        path: impl AsyncFnOnce(AnyWindowHandle, &mut AsyncApp) -> Option<PathBuf> + Send + 'static,
+    ) {
+        let window = cx.active_window();
+        cx.spawn(async move |cx| {
+            let window = window?;
+            let path = path(window, cx).await?;
+            let dm = DataManager::open_or_create(cx, path, None)
+                .await
+                .ok_or_log()?;
+            cx.update(|cx| DataManagerStore::update(cx, dm))
+                .ok_or_log()?;
+            Some(())
+        })
+        .detach();
+    }
+
+    actions!(prehnite, [NewProject, OpenProject, CloseProject,]);
+
+    impl NewProject {
+        fn handle(&self, cx: &mut App) {
+            open_data_manager(cx, async move |window, cx| {
+                let path = window
+                    .update(cx, |_, w, _| {
+                        rfd::AsyncFileDialog::new()
+                            .add_filter("Prehnite project", &["prehnite"])
+                            .set_parent(w)
+                            .save_file()
+                    })
+                    .ok()?
+                    .await?
+                    .path()
+                    .to_path_buf();
+                if path.is_file() {
+                    cx.update(|cx| DataManagerStore::close(cx));
+                    remove_file(&path).ok_or_log()?;
+                }
+                Some(path)
+            })
+        }
+    }
+
+    impl OpenProject {
+        fn handle(&self, cx: &mut App) {
+            open_data_manager(cx, async move |window, cx| {
+                Some(
+                    window
+                        .update(cx, |_, w, _| {
+                            rfd::AsyncFileDialog::new()
+                                .add_filter("Prehnite project", &["prehnite"])
+                                .set_parent(w)
+                        })
+                        .ok()?
+                        .pick_file()
+                        .await?
+                        .path()
+                        .to_path_buf(),
+                )
+            });
+        }
+    }
+
+    impl CloseProject {
+        fn handle(&self, cx: &mut App) {
+            DataManagerStore::close(cx);
         }
     }
 }
