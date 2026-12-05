@@ -25,3 +25,4 @@ rfd.workspace = true
 strum.workspace = true
 inventory.workspace = true
 prehnite-initializer = { workspace = true, features = ["initializing"] }
+serde = { version = "1.0.229", features = ["derive"] }

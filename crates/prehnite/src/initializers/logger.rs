@@ -16,7 +16,7 @@ const DEFAULT_LOG_LEVEL: &str = "debug";
 const DEFAULT_LOG_LEVEL: &str = "info";
 
 #[cfg(debug_assertions)]
-const DEFAULT_LOG_FILTER: &[&str] = &["sqlx::query=trace"];
+const DEFAULT_LOG_FILTER: &[&str] = &["sqlx::query=trace", "gpui::window=info"];
 #[cfg(not(debug_assertions))]
 const DEFAULT_LOG_FILTER: &[&str] = &[];
 

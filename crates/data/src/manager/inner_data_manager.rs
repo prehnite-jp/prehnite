@@ -1,11 +1,12 @@
 use crate::data_options::PrehniteDataOptions;
-use crate::database::schema::metadata::DbMetadata;
+use crate::database::schema::metadata::{DbMetadata, DbMetadataKey};
 use crate::manager::document_index::DocumentIndex;
 use sqlx::pool::PoolConnection;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{Sqlite, SqlitePool};
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
+use tracing::debug;
 
 async fn connect_database(path: impl AsRef<Path>) -> crate::Result<SqlitePool> {
     // DBへの接続を確立
@@ -23,6 +24,14 @@ async fn connect_database(path: impl AsRef<Path>) -> crate::Result<SqlitePool> {
 
     // メタデータを設定
     DbMetadata::init_metadata(&mut *conn).await?;
+    #[cfg(debug_assertions)]
+    debug!(
+        "PrehniteId: {}",
+        DbMetadata::fetch(DbMetadataKey::PrehniteId, &mut *conn)
+            .await?
+            .value
+            .unwrap_or_default()
+    );
     Ok(pool)
 }
 

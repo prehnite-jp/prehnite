@@ -1,9 +1,10 @@
-use crate::main_window::actions;
-use gpui_kit::base::GlobalState;
 use gpui_kit::{App, Menu, MenuItem, NoAction, OsAction, OwnedMenu};
-use prehnite_data::manager::DataManagerStore;
-use prehnite_initializer::{Initializer, register_init};
+use gpui_kit::base::GlobalState;
 use rust_i18n::t;
+use prehnite_initializer::{register_init, Initializer};
+use prehnite_shared::actions::Exit;
+use crate::main_window::actions;
+use crate::main_window::actions::{CloseProject, NewProject, OpenProject};
 
 #[derive(Default)]
 struct AppMenuInitializer;
@@ -13,14 +14,7 @@ impl Initializer for AppMenuInitializer {
     const DEPENDENCIES: &'static [&'static str] = &["gpui_kit", "data_manager"];
 
     fn init(cx: &mut App) -> anyhow::Result<()> {
-        GlobalState::global_mut(cx).set_app_menus(AppMenu::menu_bar(false));
-        let is_opened = DataManagerStore::is_opened(cx);
-        cx.observe(&is_opened, move |x, cx| {
-            let menu = AppMenu::menu_bar(*x.read(cx));
-            let g = GlobalState::global_mut(cx);
-            g.set_app_menus(menu);
-        })
-        .detach();
+        GlobalState::global_mut(cx).set_app_menus(AppMenu::menu_bar());
         Ok(())
     }
 }
@@ -29,23 +23,22 @@ impl Initializer for AppMenuInitializer {
 pub struct AppMenu;
 
 impl AppMenu {
-    fn menu_bar(is_data_manager_opened: bool) -> Vec<OwnedMenu> {
+    fn menu_bar() -> Vec<OwnedMenu> {
         vec![
             Menu::new(t!("app-menu.file"))
                 .items(vec![
                     MenuItem::submenu(Menu::new(t!("app-menu.file.new")).items(vec![
-                        MenuItem::action(t!("app-menu.file.new.project"), actions::NewProject),
+                        MenuItem::action(t!("app-menu.file.new.project"), NewProject),
                         MenuItem::action(t!("app-menu.file.new.document"), actions::NewDocument),
                         MenuItem::action(t!("app-menu.file.new.tag"), actions::NewTag),
                         MenuItem::action(t!("app-menu.file.new.binder"), actions::NewBinder),
                     ])),
-                    MenuItem::action(t!("app-menu.file.open"), actions::Open),
-                    MenuItem::action(t!("app-menu.file.close"), actions::Close)
-                        .disabled(!is_data_manager_opened),
+                    MenuItem::action(t!("app-menu.file.open"), OpenProject),
+                    MenuItem::action(t!("app-menu.file.close"), CloseProject),
                     MenuItem::separator(),
                     MenuItem::action(t!("app-menu.file.settings"), actions::Settings),
                     MenuItem::separator(),
-                    MenuItem::action(t!("app-menu.file.exit"), actions::Exit),
+                    MenuItem::action(t!("app-menu.file.exit"), Exit),
                 ])
                 .owned(),
             Menu::new(t!("app-menu.edit"))
@@ -59,10 +52,8 @@ impl AppMenu {
                         MenuItem::os_action(t!("app-menu.edit.paste"), NoAction, OsAction::Paste),
                         MenuItem::action(t!("app-menu.edit.delete"), NoAction),
                     ]
-                    .into_iter()
-                    .map(|x| x.disabled(!is_data_manager_opened)),
+                    .into_iter(),
                 )
-                .disabled(!is_data_manager_opened)
                 .owned(),
         ]
     }

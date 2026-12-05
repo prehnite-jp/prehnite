@@ -1,5 +1,6 @@
 pub mod initializers;
 pub mod main_window;
+pub mod editor;
 
 use crate::main_window::MainWindowView;
 use gpui_kit::*;
