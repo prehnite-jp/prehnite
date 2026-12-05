@@ -9,15 +9,15 @@ static INITIALIZED: LazyLock<RwLock<HashSet<&'static str>>> = LazyLock::new(Defa
 
 impl PreInit {
     pub fn execute() {
-        debug!("Start pre-initializing...");
         let mut queue: Vec<_> = inventory::iter::<PreInit>.into_iter().collect();
+        queue.sort_by(|a, b| a.0().priority().cmp(&b.0().priority()));
         while let Some(init) = queue.pop() {
             let i = init.0();
             let id = i.initializer_id();
             if i.can_init(&INITIALIZED.read().unwrap_or_log()) {
                 i.init()
                     .expect_or_log(&format!("failed to execute pre-initializer. (id: {})", id));
-                trace!("initialized: {}", id);
+                debug!("initialized: {}", id);
                 INITIALIZED.write().unwrap_or_log().insert(id);
             } else {
                 if queue.is_empty() {
@@ -33,24 +33,21 @@ impl PreInit {
                 queue.insert(0, init);
             }
         }
-        debug!(
-            "End pre-initializing. Initialized: {:?}",
-            INITIALIZED.read().unwrap()
-        );
+        debug!("initialized: {:?}", INITIALIZED.read().unwrap());
     }
 }
 
 impl Init {
     pub fn execute(cx: &mut App) {
-        debug!("Start initializing...");
         let mut queue: Vec<_> = inventory::iter::<Init>.into_iter().collect();
+        queue.sort_by(|a, b| a.0().priority().cmp(&b.0().priority()));
         while let Some(init) = queue.pop() {
             let i = init.0();
             let id = i.initializer_id();
             if i.can_init(&INITIALIZED.read().unwrap_or_log()) {
                 i.init(cx)
                     .expect_or_log(&format!("failed to execute initializer. (id: {})", id));
-                trace!("initialized: {}", id);
+                debug!("initialized: {}", id);
                 INITIALIZED.write().unwrap_or_log().insert(id);
             } else {
                 if queue.is_empty() {
@@ -66,9 +63,6 @@ impl Init {
                 queue.insert(0, init);
             }
         }
-        debug!(
-            "End initializing. Initialized: {:?}",
-            INITIALIZED.read().unwrap()
-        );
+        debug!("initialized: {:?}", INITIALIZED.read().unwrap());
     }
 }

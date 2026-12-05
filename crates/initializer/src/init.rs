@@ -4,6 +4,7 @@ use std::collections::HashSet;
 pub trait Initializer: Send + Sync + 'static + Default {
     const INITIALIZER_ID: &'static str;
     const DEPENDENCIES: &'static [&'static str];
+    const PRIORITY: Option<usize> = None;
 
     fn init(cx: &mut App) -> anyhow::Result<()>;
 }
@@ -14,6 +15,8 @@ pub(crate) trait BoxableInitializer: Send + Sync + 'static {
     fn initializer_id(&self) -> &'static str;
 
     fn deps(&self) -> HashSet<&'static str>;
+
+    fn priority(&self) -> usize;
 
     fn can_init(&self, processed: &HashSet<&'static str>) -> bool {
         self.deps().is_subset(processed)
@@ -31,6 +34,10 @@ impl<T: Initializer> BoxableInitializer for T {
 
     fn deps(&self) -> HashSet<&'static str> {
         HashSet::from_iter(T::DEPENDENCIES.iter().copied())
+    }
+
+    fn priority(&self) -> usize {
+        T::PRIORITY.unwrap_or(usize::MIN)
     }
 }
 

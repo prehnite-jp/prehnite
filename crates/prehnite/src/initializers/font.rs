@@ -9,7 +9,7 @@ struct FontInitializer;
 register_init!(FontInitializer);
 impl Initializer for FontInitializer {
     const INITIALIZER_ID: &'static str = "font";
-    const DEPENDENCIES: &'static [&'static str] = &[];
+    const DEPENDENCIES: &'static [&'static str] = &["gpui_kit"];
 
     fn init(cx: &mut App) -> anyhow::Result<()> {
         cx.text_system().add_fonts(vec![

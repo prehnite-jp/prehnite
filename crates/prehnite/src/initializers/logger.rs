@@ -67,6 +67,7 @@ register_pre_init!(LoggerInitializer);
 impl PreInitializer for LoggerInitializer {
     const INITIALIZER_ID: &'static str = "logger";
     const DEPENDENCIES: &'static [&'static str] = &[];
+    const PRIORITY: Option<usize> = Some(usize::MAX);
 
     fn init() -> anyhow::Result<()> {
         let log_dir = log_dir();
