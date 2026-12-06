@@ -30,7 +30,7 @@ impl MainWindowView {
                 v.reload(cx);
             })
         }));
-        let editor = EditorView::new(cx);
+        let editor = EditorView::new(window, cx);
 
         cx.new(|_| Self {
             is_opened,

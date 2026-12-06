@@ -1,5 +1,8 @@
+mod editor_dock;
+mod editor_panel;
 mod toolbar;
 
+use crate::editor::editor_dock::EditorDock;
 use crate::editor::toolbar::PrehniteToolbar;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
@@ -16,14 +19,20 @@ use rust_i18n::t;
 #[derive(Debug)]
 pub struct EditorView {
     toolbar: Entity<PrehniteToolbar>,
+    editor_dock: Entity<EditorDock>,
     is_opened: DataManagerStoreState,
 }
 
 impl EditorView {
-    pub fn new(cx: &mut App) -> Entity<Self> {
+    pub fn new(window: &mut Window, cx: &mut App) -> Entity<Self> {
         let toolbar = cx.new(|_| PrehniteToolbar);
+        let editor_dock = EditorDock::new(window, cx);
         let is_opened = DataManagerStore::is_opened(cx);
-        cx.new(|_| Self { toolbar, is_opened })
+        cx.new(|_| Self {
+            toolbar,
+            editor_dock,
+            is_opened,
+        })
     }
 
     fn main_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -75,9 +84,10 @@ impl EditorView {
                                         window.dispatch_action(Box::new(OpenProject), cx)
                                     }),
                             ),
-                    ),
+                    )
+                    .size_full(),
             )
-            .h_full()
+            .size_full()
     }
 
     fn data_manager_opened(
@@ -85,7 +95,10 @@ impl EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        div().id("opened")
+        div()
+            .id("opened")
+            .child(self.editor_dock.clone())
+            .size_full()
     }
 }
 
@@ -98,10 +111,9 @@ impl Render for EditorView {
                 div()
                     .child(self.toolbar.clone())
                     .child(Separator::horizontal())
-                    .flex_auto(),
+                    .flex_shrink_1(),
             )
             .child(self.main_pane(window, cx).flex_1())
-            .h_full()
-            .debug()
+            .size_full()
     }
 }
