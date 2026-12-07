@@ -41,9 +41,12 @@ impl ZstdCompressedBlob {
 
 impl<'r> Decode<'r, Sqlite> for ZstdCompressedBlob {
     fn decode(value: <Sqlite as Database>::ValueRef<'r>) -> Result<Self, BoxDynError> {
-        Ok(Self(zstd::decode_all(<&[u8] as Decode<Sqlite>>::decode(
-            value,
-        )?)?))
+        let bytes = <&[u8] as Decode<Sqlite>>::decode(value)?;
+        Ok(Self(if bytes.is_empty() {
+            vec![]
+        } else {
+            zstd::decode_all(bytes)?
+        }))
     }
 }
 
@@ -53,7 +56,11 @@ impl<'r> Encode<'r, Sqlite> for ZstdCompressedBlob {
         buf: &mut <Sqlite as Database>::ArgumentBuffer,
     ) -> Result<IsNull, BoxDynError> {
         <Vec<u8> as sqlx::Encode<'_, Sqlite>>::encode(
-            zstd::encode_all(Cursor::new(self.0.as_slice()), COMPRESSION_LEVEL)?,
+            if self.0.is_empty() {
+                vec![]
+            } else {
+                zstd::encode_all(Cursor::new(self.0.as_slice()), COMPRESSION_LEVEL)?
+            },
             buf,
         )
     }
