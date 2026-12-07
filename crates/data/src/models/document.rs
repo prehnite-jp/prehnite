@@ -184,7 +184,7 @@ impl PrehniteManaged<Document> {
         Ok(())
     }
 
-    pub async fn update_content(mut self, content: &str) -> crate::Result<()> {
+    pub async fn update_content(&mut self, content: &str) -> crate::Result<()> {
         let mut conn = self.manager().get()?.acquire().await?;
         self.as_mut().content = content.into();
         self.save(&mut *conn).await?;
