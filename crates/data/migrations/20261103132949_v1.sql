@@ -35,7 +35,7 @@ CREATE TABLE document_histories
 CREATE TRIGGER document_auto_vcs
     AFTER UPDATE
     ON documents
-    WHEN NEW.title <> OLD.title OR NEW.content <> OLD.content
+    WHEN NEW.title <> OLD.title OR (length(OLD.content) <> 0 AND NEW.content <> OLD.content)
 BEGIN
     INSERT INTO document_histories(document_id, title, content, created_at, updated_at)
     VALUES (OLD.id, OLD.title, OLD.content, OLD.created_at, OLD.updated_at);
