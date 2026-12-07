@@ -206,7 +206,7 @@ mod _gpui_impl {
             &self,
             cx: &mut App,
             title: Option<String>,
-            content: String,
+            content: Option<String>,
         ) -> Task<crate::Result<PrehniteManagedEntity<Document>>> {
             let repos = self.clone();
             cx.spawn(async move |cx| {
@@ -217,7 +217,7 @@ mod _gpui_impl {
                     let mut conn = manager2.acquire().await?;
                     let mut tx = conn.begin().await?;
                     let document = Document::from_db(
-                        DbDocument::create(&mut *tx, title.as_ref().map(|x| x.as_str()), &content)
+                        DbDocument::create(&mut *tx, title.as_ref().map(|x| x.as_str()), &content.unwrap_or_default())
                             .await?,
                     );
                     tx.commit().await?;
