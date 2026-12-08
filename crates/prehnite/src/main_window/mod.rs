@@ -4,7 +4,7 @@ use gpui_kit::component::separator::Separator;
 use gpui_kit::*;
 use prehnite_data::manager::{DataManagerStore, DataManagerStoreState};
 
-mod actions;
+pub mod actions;
 mod menubar;
 
 pub struct MainWindowView {

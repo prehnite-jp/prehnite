@@ -1,4 +1,6 @@
+use crate::editor::actions::NewDocument;
 use crate::main_window::actions;
+use crate::main_window::actions::OpenSearchPopup;
 use gpui_kit::base::GlobalState;
 use gpui_kit::{App, Menu, MenuItem, NoAction, OsAction, OwnedMenu};
 use prehnite_data::actions::{CloseProject, NewProject, OpenProject};
@@ -29,7 +31,7 @@ impl AppMenu {
                 .items(vec![
                     MenuItem::submenu(Menu::new(t!("app-menu.file.new")).items(vec![
                         MenuItem::action(t!("app-menu.file.new.project"), NewProject),
-                        MenuItem::action(t!("app-menu.file.new.document"), actions::NewDocument),
+                        MenuItem::action(t!("app-menu.file.new.document"), NewDocument),
                         MenuItem::action(t!("app-menu.file.new.tag"), actions::NewTag),
                         MenuItem::action(t!("app-menu.file.new.binder"), actions::NewBinder),
                     ])),
@@ -51,6 +53,7 @@ impl AppMenu {
                         MenuItem::os_action(t!("app-menu.edit.copy"), NoAction, OsAction::Copy),
                         MenuItem::os_action(t!("app-menu.edit.paste"), NoAction, OsAction::Paste),
                         MenuItem::action(t!("app-menu.edit.delete"), NoAction),
+                        MenuItem::action(t!("app-menu.edit.search"), OpenSearchPopup),
                     ]
                     .into_iter(),
                 )

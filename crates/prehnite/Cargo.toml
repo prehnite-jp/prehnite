@@ -26,3 +26,4 @@ strum.workspace = true
 inventory.workspace = true
 prehnite-initializer = { workspace = true, features = ["initializing"] }
 serde = { version = "1.0.229", features = ["derive"] }
+debug-ignore.workspace = true

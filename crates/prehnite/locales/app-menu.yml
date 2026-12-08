@@ -51,3 +51,6 @@ app-menu:
     delete:
       en: Delete
       ja-JP: 削除
+    search:
+      en: Search
+      ja-JP: 検索

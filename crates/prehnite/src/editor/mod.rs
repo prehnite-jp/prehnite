@@ -1,8 +1,10 @@
-mod editor_dock;
-mod editor_panel;
+pub mod actions;
+mod dock;
+mod panel;
 mod toolbar;
 
-use crate::editor::editor_dock::EditorDock;
+use crate::editor::actions::NewDocument;
+use crate::editor::dock::Dock;
 use crate::editor::toolbar::PrehniteToolbar;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
@@ -13,25 +15,37 @@ use gpui_kit::component::empty::{
 use gpui_kit::component::separator::Separator;
 use gpui_kit::*;
 use prehnite_data::actions::{NewProject, OpenProject};
-use prehnite_data::manager::{DataManagerStore, DataManagerStoreState};
+use prehnite_data::manager::{DataManagerExt, DataManagerStore, DataManagerStoreState};
 use rust_i18n::t;
 
 #[derive(Debug)]
 pub struct EditorView {
-    toolbar: Entity<PrehniteToolbar>,
-    editor_dock: Entity<EditorDock>,
-    is_opened: DataManagerStoreState,
+    pub(crate) toolbar: Entity<PrehniteToolbar>,
+    pub(crate) dock: Entity<Dock>,
+    pub(crate) is_opened: DataManagerStoreState,
+    _subscription: Vec<Subscription>,
 }
 
 impl EditorView {
     pub fn new(window: &mut Window, cx: &mut App) -> Entity<Self> {
         let toolbar = cx.new(|_| PrehniteToolbar);
-        let editor_dock = EditorDock::new(window, cx);
+        let dock = Dock::new(window, cx);
         let is_opened = DataManagerStore::is_opened(cx);
+        let _subscription = vec![{
+            let dock = dock.clone();
+            window.observe(&is_opened, cx, move |is_opened, window, cx| {
+                if *is_opened.read(cx) {
+                    dock.update(cx, |dock, cx| {
+                        dock.dock_area.focus_handle(cx).focus(window, cx);
+                    });
+                }
+            })
+        }];
         cx.new(|_| Self {
             toolbar,
-            editor_dock,
+            dock,
             is_opened,
+            _subscription,
         })
     }
 
@@ -95,10 +109,7 @@ impl EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        div()
-            .id("opened")
-            .child(self.editor_dock.clone())
-            .size_full()
+        div().id("opened").child(self.dock.clone()).size_full()
     }
 }
 
@@ -115,5 +126,23 @@ impl Render for EditorView {
             )
             .child(self.main_pane(window, cx).flex_1())
             .size_full()
+            .on_action(cx.listener(|editor, _: &NewDocument, window, cx| {
+                if let Ok(manager) = cx.data_manager() {
+                    let task = manager.documents().create(cx, None, None);
+                    editor.dock.update(cx, |dock, cx| {
+                        dock._task.push(cx.spawn_in(
+                            window,
+                            async move |dock, cx: &mut AsyncWindowContext| {
+                                let document = task.await?;
+                                dock.update_in(cx, |dock, window, cx| {
+                                    dock.open_panel(window, cx, document);
+                                    cx.notify();
+                                })?;
+                                Ok(())
+                            },
+                        ))
+                    });
+                }
+            }))
     }
 }
