@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Acquire, SqliteConnection};
 use std::ops::Deref;
 use tantivy::TantivyDocument;
-use tantivy::schema::{FAST, Field, INDEXED, STORED, TEXT, TextFieldIndexing};
+use tantivy::schema::{
+    FAST, Field, INDEXED, IndexRecordOption, STORED, TextFieldIndexing, TextOptions,
+};
 // TODO: 起動時に同期処理を実行する。 同期処理は、Tantivy内の最新UPDATED_ATを用い、それ以降に削除・変更・追加がなされたドキュメントを対象とする。
 
 pub(crate) struct DocumentFields;
@@ -30,9 +32,14 @@ pub(crate) struct DocumentSchema(tantivy::schema::Schema);
 impl DocumentSchema {
     pub fn new(options: &PrehniteDataOptions) -> Self {
         let mut builder = tantivy::schema::SchemaBuilder::new();
-        let text_options = TEXT.set_indexing_options(
-            TextFieldIndexing::default().set_tokenizer(&options.tokenizer.tokenizer_name()),
-        ) | STORED;
+        let text_options = TextOptions::default()
+            .set_indexing_options(
+                TextFieldIndexing::default()
+                    .set_fieldnorms(true)
+                    .set_tokenizer(&options.tokenizer.tokenizer_name())
+                    .set_index_option(IndexRecordOption::WithFreqsAndPositions),
+            )
+            .set_stored();
         builder.add_i64_field("document_id", INDEXED | STORED); //0
         builder.add_text_field("title", text_options.clone()); //1
         builder.add_text_field("content", text_options); //2
@@ -147,7 +154,6 @@ pub enum DeleteStatus {
 impl PrehniteManaged<Document> {
     pub async fn delete(&mut self) -> crate::Result<DeleteStatus> {
         let manager = self.manager().get()?;
-        manager.document_index.delete(self.document_id)?;
         let mut conn = manager.acquire().await?;
         let mut tx = conn.begin().await?;
         if self.deleted {
@@ -161,6 +167,7 @@ impl PrehniteManaged<Document> {
             self.as_mut().deleted = true;
             if self.save(&mut *tx).await? {
                 tx.commit().await?;
+                manager.document_index.delete(self.document_id)?;
                 Ok(DeleteStatus::Trashed)
             } else {
                 Ok(DeleteStatus::NotFound)
@@ -171,23 +178,32 @@ impl PrehniteManaged<Document> {
     pub async fn restore(&mut self) -> crate::Result<()> {
         if self.deleted {
             self.as_mut().deleted = false;
-            let mut conn = self.manager().get()?.acquire().await?;
-            self.save(&mut *conn).await?;
+            let manager = self.manager().get()?;
+            let mut conn = manager.acquire().await?;
+            if self.save(&mut *conn).await? {
+                manager.document_index.upsert(self.clone_item())?
+            }
         }
         Ok(())
     }
 
     pub async fn update_title(&mut self, title: Option<&str>) -> crate::Result<()> {
-        let mut conn = self.manager().get()?.acquire().await?;
+        let manager = self.manager().get()?;
+        let mut conn = manager.acquire().await?;
         self.as_mut().title = title.map(Into::into);
-        self.save(&mut *conn).await?;
+        if self.save(&mut *conn).await? {
+            manager.document_index.upsert(self.clone_item())?
+        }
         Ok(())
     }
 
     pub async fn update_content(&mut self, content: &str) -> crate::Result<()> {
-        let mut conn = self.manager().get()?.acquire().await?;
+        let manager = self.manager().get()?;
+        let mut conn = manager.acquire().await?;
         self.as_mut().content = content.into();
-        self.save(&mut *conn).await?;
+        if self.save(&mut *conn).await? {
+            manager.document_index.upsert(self.clone_item())?
+        }
         Ok(())
     }
 
@@ -342,7 +358,6 @@ mod _gpui_impl {
             cx.spawn(async move |cx| {
                 let mut managed = entity.clone_inner(cx);
                 let manager = managed.manager().get()?;
-                manager.document_index.delete(managed.document_id)?;
                 if managed.deleted {
                     if Tokio::spawn(cx, async move {
                         let mut conn = manager.acquire().await?;
@@ -367,8 +382,10 @@ mod _gpui_impl {
                     if Tokio::spawn(cx, async move {
                         let mut conn = manager.acquire().await?;
                         let mut tx = conn.begin().await?;
+                        let document_id = item.document_id;
                         if Self::save(item, &mut *tx).await? {
                             tx.commit().await?;
+                            manager.document_index.delete(document_id)?;
                             Ok::<_, crate::Error>(true)
                         } else {
                             Ok(false)
@@ -392,12 +409,16 @@ mod _gpui_impl {
             let entity = self.clone();
             cx.spawn(async move |cx| {
                 let mut managed = entity.clone_inner(cx);
+                let manager = managed.manager().get()?;
                 if managed.deleted {
                     managed.as_mut().deleted = false;
                     let item = managed.clone_item();
-                    let manager = managed.manager();
                     if Tokio::spawn(cx, async move {
-                        Self::save(item, &mut *manager.get()?.acquire().await?).await
+                        let save = Self::save(item.clone(), &mut *manager.acquire().await?).await?;
+                        if save {
+                            manager.document_index.upsert(item)?;
+                        }
+                        Ok::<_, crate::Error>(save)
                     })
                     .await?
                     {
@@ -416,11 +437,15 @@ mod _gpui_impl {
             let title = title.map(Into::into);
             cx.spawn(async move |cx| {
                 let mut managed = entity.clone_inner(cx);
+                let manager = managed.manager().get()?;
                 managed.as_mut().title = title;
                 let item = managed.clone_item();
-                let manager = managed.manager();
                 if Tokio::spawn(cx, async move {
-                    Self::save(item, &mut *manager.get()?.acquire().await?).await
+                    let save = Self::save(item.clone(), &mut *manager.acquire().await?).await?;
+                    if save {
+                        manager.document_index.upsert(item)?;
+                    }
+                    Ok::<_, crate::Error>(save)
                 })
                 .await?
                 {
@@ -438,11 +463,15 @@ mod _gpui_impl {
             let content = content.into();
             cx.spawn(async move |cx| {
                 let mut managed = entity.clone_inner(cx);
+                let manager = managed.manager().get()?;
                 managed.as_mut().content = content;
                 let item = managed.clone_item();
-                let manager = managed.manager();
                 if Tokio::spawn(cx, async move {
-                    Self::save(item, &mut *manager.get()?.acquire().await?).await
+                    let save = Self::save(item.clone(), &mut *manager.acquire().await?).await?;
+                    if save {
+                        manager.document_index.upsert(item)?;
+                    }
+                    Ok::<_, crate::Error>(save)
                 })
                 .await?
                 {
