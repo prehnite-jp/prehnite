@@ -2,7 +2,7 @@ use crate::data_options::PrehniteDataOptions;
 use crate::database::schema::metadata::{DbMetadata, DbMetadataKey};
 use crate::database::schema::rel_doc_and_tag::DbRelDocsAndTags;
 use crate::models::DocumentFields;
-use crate::{Document, DocumentId, DocumentSchema};
+use crate::{BoxableTantivyTokenizer, Document, DocumentId, DocumentSchema};
 use debug_ignore::DebugIgnore;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::ops::Deref;
@@ -46,6 +46,11 @@ impl DocumentIndex {
         let schema = DocumentSchema::new(&data_options);
         let index =
             Index::open_or_create(MmapDirectory::open(&assigned_dir)?, schema.clone().into())?;
+        if let Some(analyzer) = data_options.tokenizer.text_analyzer() {
+            index
+                .tokenizers()
+                .register(data_options.tokenizer.tokenizer_name(), analyzer);
+        }
         let writer = Mutex::new(index.writer(100_000_000)?).into();
         let parser = DebugIgnore(QueryParser::for_index(
             &index,
