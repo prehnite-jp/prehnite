@@ -40,7 +40,7 @@ time = { version = "0.3", features = [] }
 debug-ignore = "1"
 prehnite-data = { version = "1", path = "./crates/data", features = ["gpui"] }
 uuid = { version = "1", features = ["serde"] }
-gpui-kit = { version = "0.10" }
+gpui-kit = { version = "0.11" }
 rust-i18n = "4"
 dirs = "7"
 gpui-tokio-bridge = { version = "0.1.0", path = "./crates/gpui-tokio-bridge" }
