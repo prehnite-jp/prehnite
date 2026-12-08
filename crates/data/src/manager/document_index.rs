@@ -96,15 +96,19 @@ impl DocumentIndex {
     ) -> crate::Result<Box<dyn Query>> {
         let parsed = parse_query(query.as_ref())
             .map_err(|e| crate::Error::TantivyQueryParseErrorQueryGrammar(format!("{:?}", e)))?;
-        let tag_filter_query = UserInputAst::Leaf(Box::new(UserInputLeaf::Set {
-            field: Some("document_id".into()),
-            elements: DbRelDocsAndTags::fetch_docs(tags, conn)
-                .await?
-                .into_iter()
-                .map(|x| x.to_string())
-                .collect(),
-        }));
-        let parsed = UserInputAst::and(vec![tag_filter_query, parsed]);
+        let parsed = if tags.is_empty() {
+            parsed
+        } else {
+            let tag_filter_query = UserInputAst::Leaf(Box::new(UserInputLeaf::Set {
+                field: Some("document_id".into()),
+                elements: DbRelDocsAndTags::fetch_docs(tags, conn)
+                    .await?
+                    .into_iter()
+                    .map(|x| x.to_string())
+                    .collect(),
+            }));
+            UserInputAst::and(vec![tag_filter_query, parsed])
+        };
 
         Ok(self.parser.build_query_from_user_input_ast(parsed)?)
     }
