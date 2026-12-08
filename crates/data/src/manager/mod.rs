@@ -15,7 +15,7 @@ use crate::database::schema::document::DbDocument;
 use crate::manager::weak_inner_data_manager::WeakInnerDataManager;
 use crate::{BinderRepository, DocumentRepository, PrehniteDataOptions, TagRepository};
 #[cfg(feature = "gpui")]
-pub use _gpui_impl::{DataManagerStore, DataManagerStoreState};
+pub use _gpui_impl::{DataManagerExt, DataManagerStore, DataManagerStoreState};
 pub use document_index::*;
 pub use managed::*;
 
@@ -125,7 +125,7 @@ mod _impl {
 #[cfg(feature = "gpui")]
 pub(crate) mod _gpui_impl {
     use crate::manager::DataManager;
-    use crate::{PrehniteDataOptions, TagStore};
+    use crate::{PrehniteDataOptions, PrehniteDataOptionsBuilder, TagStore, TantivyTokenizers};
     use gpui_kit::*;
     use gpui_tokio_bridge::Tokio;
     use prehnite_initializer::{Initializer, register_init};
@@ -211,6 +211,16 @@ pub(crate) mod _gpui_impl {
 
     impl Global for DataManagerStore {}
 
+    pub trait DataManagerExt {
+        fn data_manager(&self) -> crate::Result<&DataManager>;
+    }
+
+    impl DataManagerExt for App {
+        fn data_manager(&self) -> crate::Result<&DataManager> {
+            DataManagerStore::get(self)
+        }
+    }
+
     #[derive(Clone, Debug)]
     pub struct DataManagerStoreState(Entity<bool>);
 
@@ -263,8 +273,8 @@ pub(crate) mod _gpui_impl {
             let window = window?;
             let path = path(window, cx).await?;
             let dm = DataManager::open_or_create(cx, path, None)
-                .await
-                .ok_or_log()?;
+            .await
+            .ok_or_log()?;
             cx.update(|cx| DataManagerStore::update(cx, dm))
                 .ok_or_log()?;
             Some(())
