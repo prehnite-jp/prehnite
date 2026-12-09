@@ -1,10 +1,9 @@
-use crate::data_options::PrehniteDataOptions;
 use crate::database::schema::document::DbDocument;
 use crate::database::schema::rel_doc_and_background_info::DbRelDocsAndBackgroundInfo;
 use crate::database::schema::rel_doc_and_tag::DbRelDocsAndTags;
 use crate::database::zstd_compressed_blob::ZstdCompressedBlob;
 use crate::manager::managed::{PrehniteManaged, PrehniteManagedItem};
-use crate::{BoxableTantivyTokenizer, DocumentId, TString, TagId};
+use crate::{BoxableTantivyTokenizer, DocumentId, TString, TagId, TantivyTokenizers};
 use gpui_kit::{App, IntoElement, RenderOnce, Window};
 use jiff_sqlx::ToSqlx;
 use prehnite_shared::time::TryIntoTantivyDate;
@@ -30,13 +29,13 @@ impl DocumentFields {
 pub(crate) struct DocumentSchema(tantivy::schema::Schema);
 
 impl DocumentSchema {
-    pub fn new(options: &PrehniteDataOptions) -> Self {
+    pub fn new(tokenizer: &TantivyTokenizers) -> Self {
         let mut builder = tantivy::schema::SchemaBuilder::new();
         let text_options = TextOptions::default()
             .set_indexing_options(
                 TextFieldIndexing::default()
                     .set_fieldnorms(true)
-                    .set_tokenizer(&options.tokenizer.tokenizer_name())
+                    .set_tokenizer(&tokenizer.tokenizer_name())
                     .set_index_option(IndexRecordOption::WithFreqsAndPositions),
             )
             .set_stored();

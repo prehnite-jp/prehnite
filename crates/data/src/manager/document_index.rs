@@ -2,17 +2,19 @@ use crate::data_options::PrehniteDataOptions;
 use crate::database::schema::metadata::{DbMetadata, DbMetadataKey};
 use crate::database::schema::rel_doc_and_tag::DbRelDocsAndTags;
 use crate::models::DocumentFields;
-use crate::{BoxableTantivyTokenizer, Document, DocumentId, DocumentSchema};
+use crate::{BoxableTantivyTokenizer, Document, DocumentId, DocumentSchema, TantivyTokenizers};
 use debug_ignore::DebugIgnore;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::ops::Deref;
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::sync::{Mutex, MutexGuard};
 use tantivy::directory::MmapDirectory;
 use tantivy::query::{Query, QueryParser};
 use tantivy::query_grammar::{UserInputAst, UserInputLeaf, parse_query};
 use tantivy::{Index, IndexWriter, Term};
-use tokio::fs::create_dir_all;
+use tokio::fs::{create_dir_all, remove_dir_all};
+use tracing_unwrap::ResultExt;
 
 #[allow(unused)]
 #[derive(Debug)]
@@ -38,18 +40,33 @@ impl DocumentIndex {
     ) -> crate::Result<Self> {
         let prehnite_id =
             DbMetadata::fetch(DbMetadataKey::PrehniteId, &mut *conn.acquire().await?).await?;
+        let tokenizer = DbMetadata::fetch(DbMetadataKey::Tokenizer, &mut *conn.acquire().await?)
+            .await?
+            .value
+            .or_else(|| DbMetadataKey::Tokenizer.default_value())
+            .and_then(|x| TantivyTokenizers::from_str(&x).ok_or_log())
+            .unwrap_or_default();
         let assigned_dir = data_options
             .index_cache_base_dir
             .join(prehnite_id.value.ok_or(crate::Error::PrehniteIdMissing)?);
         create_dir_all(&assigned_dir).await?;
 
-        let schema = DocumentSchema::new(&data_options);
+        let schema = DocumentSchema::new(&tokenizer);
         let index =
-            Index::open_or_create(MmapDirectory::open(&assigned_dir)?, schema.clone().into())?;
-        if let Some(analyzer) = data_options.tokenizer.text_analyzer() {
+            Index::open_or_create(MmapDirectory::open(&assigned_dir)?, schema.clone().into());
+        let index = if let Err(tantivy::TantivyError::SchemaError(_)) = index {
+            drop(index);
+            remove_dir_all(&assigned_dir).await?;
+            create_dir_all(&assigned_dir).await?;
+            Index::open_or_create(MmapDirectory::open(&assigned_dir)?, schema.clone().into())?
+        } else {
+            index?
+        };
+        let index = index;
+        if let Some(analyzer) = tokenizer.text_analyzer() {
             index
                 .tokenizers()
-                .register(data_options.tokenizer.tokenizer_name(), analyzer);
+                .register(tokenizer.tokenizer_name(), analyzer);
         }
         let writer = Mutex::new(index.writer(100_000_000)?).into();
         let parser = DebugIgnore(QueryParser::for_index(
@@ -87,10 +104,6 @@ impl DocumentIndex {
         w.add_document(document.try_into_tantivy()?)?;
         w.commit()?;
         Ok(())
-    }
-
-    pub(crate) fn parse_query(&self, query: &str) -> crate::Result<Box<dyn Query>> {
-        Ok(self.parser.parse_query(query)?)
     }
 
     pub(crate) async fn parse_query_with_tags(

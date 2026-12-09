@@ -9,7 +9,7 @@ homepage.workspace = true
 publish.workspace = true
 
 [features]
-gpui = ["gpui-kit", "gpui-tokio-bridge", "prehnite-shared/gpui", "prehnite-initializer", "prehnite-initializer/init", "rfd"]
+gpui = ["inventory", "gpui-kit", "gpui-tokio-bridge", "prehnite-shared/gpui", "prehnite-initializer", "prehnite-initializer/init", "rfd"]
 
 [dependencies]
 thiserror.workspace = true
@@ -36,3 +36,4 @@ gpui-tokio-bridge = { workspace = true, optional = true }
 tracing-unwrap.workspace = true
 prehnite-initializer = { workspace = true, optional = true }
 rfd = { workspace = true, optional = true }
+inventory = { workspace = true, optional = true }

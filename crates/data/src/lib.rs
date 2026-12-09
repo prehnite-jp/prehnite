@@ -8,6 +8,7 @@ mod tantivy;
 mod util;
 pub use data_options::*;
 pub use database::database_id::*;
+pub use database::schema::metadata::set_default_tokenizer;
 pub use error::*;
 pub use models::*;
 pub use repos::*;

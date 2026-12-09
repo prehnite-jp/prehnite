@@ -1,8 +1,17 @@
+use crate::TantivyTokenizers;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
 use sqlx::{FromRow, QueryBuilder, SqliteConnection, query, query_as};
 use std::collections::BTreeMap;
+use std::sync::{LazyLock, Mutex};
 use strum::VariantArray;
+
+static DB_METADATA_DEFAULT_TOKENIZER: LazyLock<Mutex<TantivyTokenizers>> =
+    LazyLock::new(Default::default);
+
+pub fn set_default_tokenizer(tokenizer: TantivyTokenizers) {
+    *DB_METADATA_DEFAULT_TOKENIZER.lock().unwrap() = tokenizer;
+}
 
 #[derive(
     Deserialize, Serialize, Debug, Clone, Copy, Ord, PartialOrd, Eq, PartialEq, VariantArray,
@@ -10,6 +19,7 @@ use strum::VariantArray;
 pub enum DbMetadataKey {
     PrehniteId,
     DataFormatVersion,
+    Tokenizer,
 }
 
 impl DbMetadataKey {
@@ -25,6 +35,9 @@ impl DbMetadataKey {
         match self {
             DbMetadataKey::PrehniteId => Self::issue_prehnite_id(),
             DbMetadataKey::DataFormatVersion => Self::default_metadata_key(),
+            DbMetadataKey::Tokenizer => {
+                Some(DB_METADATA_DEFAULT_TOKENIZER.lock().unwrap().to_string())
+            }
         }
     }
 }
@@ -42,19 +55,17 @@ impl DbMetadata {
         if Self::exists(DbMetadataKey::DataFormatVersion, conn).await? {
             Ok(false)
         } else {
-            Ok(
-                QueryBuilder::new("INSERT INTO metadata(name, value) ")
-                    .push_values(DbMetadataKey::VARIANTS, |mut sep, itm| {
-                        sep.push_bind(Json(itm.clone()))
-                            .push_bind(itm.default_value());
-                    })
-                    .push(" ON CONFLICT DO NOTHING;")
-                    .build()
-                    .execute(conn)
-                    .await?
-                    .rows_affected()
-                    > 0,
-            )
+            Ok(QueryBuilder::new("INSERT INTO metadata(name, value) ")
+                .push_values(DbMetadataKey::VARIANTS, |mut sep, itm| {
+                    sep.push_bind(Json(itm.clone()))
+                        .push_bind(itm.default_value());
+                })
+                .push(" ON CONFLICT DO NOTHING;")
+                .build()
+                .execute(conn)
+                .await?
+                .rows_affected()
+                > 0)
         }
     }
 

@@ -2,21 +2,20 @@ mod lang_ja;
 
 use crate::tantivy::tokenizer::TantivyTokenizer;
 use crate::tantivy::tokenizer::boxable::BoxableTantivyTokenizer;
-use debug_ignore::DebugIgnore;
+use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
-use std::sync::Arc;
+use strum::{Display, EnumString};
 use tantivy::tokenizer::TextAnalyzer;
 
 pub use lang_ja::*;
 
-#[derive(Default, Clone, Debug)]
+#[derive(Default, Clone, Debug, Deserialize, Serialize, EnumString, Display, Copy)]
 pub enum TantivyTokenizers {
     #[default]
     Default,
     Raw,
     EnStem,
     LangJa,
-    Custom(DebugIgnore<Arc<dyn BoxableTantivyTokenizer + Send + Sync + 'static>>),
 }
 impl BoxableTantivyTokenizer for TantivyTokenizers {
     fn tokenizer_name(&self) -> &'static str {
@@ -25,7 +24,6 @@ impl BoxableTantivyTokenizer for TantivyTokenizers {
             TantivyTokenizers::Raw => "raw",
             TantivyTokenizers::EnStem => "en_stem",
             TantivyTokenizers::LangJa => TokenizerLangJa::new().tokenizer_name(),
-            TantivyTokenizers::Custom(x) => x.tokenizer_name(),
         }
     }
 
@@ -34,7 +32,6 @@ impl BoxableTantivyTokenizer for TantivyTokenizers {
             TantivyTokenizers::LangJa => {
                 BoxableTantivyTokenizer::text_analyzer(&TokenizerLangJa::new())
             }
-            TantivyTokenizers::Custom(x) => x.text_analyzer(),
             _ => None,
         }
     }
