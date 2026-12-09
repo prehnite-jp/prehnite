@@ -1,5 +1,5 @@
-use crate::SettingRegistry;
 use crate::registry::SETTINGS;
+use crate::{Item, SettingRegistry};
 use prehnite_initializer::{PreInitializer, register_pre_init};
 use std::sync::Mutex;
 
@@ -13,6 +13,9 @@ impl PreInitializer for SettingsPreInitializer {
         SETTINGS
             .set(Mutex::new(SettingRegistry::open_or_create()?))
             .ok();
+        for item in inventory::iter::<Item> {
+            item.0().after_save()?;
+        }
         Ok(())
     }
 }
