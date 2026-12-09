@@ -1,5 +1,4 @@
 use crate::constant::APPLICATION_NAME;
-use std::fs::create_dir_all;
 use std::path::PathBuf;
 use tracing_unwrap::OptionExt;
 
@@ -13,30 +12,33 @@ impl JoinAppBasePath for PathBuf {
     }
 }
 
+#[cfg(feature = "initializer")]
+struct PathInitializer;
+#[cfg(feature = "initializer")]
+prehnite_initializer::register_pre_init!(PathInitializer);
+
 macro_rules! define_path {
     ($($name:ident $body:block)*) => {
-        struct PathInitializer;
-        prehnite_initializer::register_pre_init!(PathInitializer);
+        #[cfg(feature = "initializer")]
         impl prehnite_initializer::PreInitializer for PathInitializer {
             const INITIALIZER_ID: &'static str = "path";
             const DEPENDENCIES: &'static [&'static str] = &[];
 
             fn init() -> gpui_kit::Result<()> {
                 $(
-                create_dir_all($name())?;
+                ::std::fs::create_dir_all($name())?;
                 )*
                 Ok(())
             }
         }
         $(
-        pub fn $name ()->PathBuf {
+        pub fn $name ()-> PathBuf {
             $body
         }
         )*
     };
 }
 
-#[cfg(feature = "initializer")]
 define_path!(
     app_local_dir {
         dirs::data_local_dir()
