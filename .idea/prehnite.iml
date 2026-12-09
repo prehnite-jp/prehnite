@@ -20,6 +20,7 @@
       <sourceFolder url="file://$MODULE_DIR$/crates/gpui-tokio-bridge/src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/crates/shared-actions/src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/crates/initializer/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/crates/settings/src" isTestSource="false" />
       <excludeFolder url="file://$MODULE_DIR$/.idea/dataSources" />
       <excludeFolder url="file://$MODULE_DIR$/target" />
       <excludeFolder url="file://$MODULE_DIR$/crates/shared/target" />

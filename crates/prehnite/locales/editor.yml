@@ -1,16 +1,16 @@
 _version: 2
 editor:
   en: Editor
-  ja-JP: エディタ
+  ja: エディタ
   not-opened:
     en: No project is open.
-    ja-JP: プロジェクトは開かれていません。
+    ja: プロジェクトは開かれていません。
     description:
       en: Please create a new project or open an existing one.
-      ja-JP: 新しくプロジェクトを作成するか、既存のプロジェクトを開いてください。
+      ja: 新しくプロジェクトを作成するか、既存のプロジェクトを開いてください。
     new:
       en: New project
-      ja-JP: プロジェクトを作成
+      ja: プロジェクトを作成
     open:
       en: Open project
-      ja-JP: プロジェクトを開く
+      ja: プロジェクトを開く
