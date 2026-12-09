@@ -10,7 +10,6 @@ impl Exit {
     }
 }
 
-#[derive(Default)]
 struct SharedActionInitializer;
 register_init!(SharedActionInitializer);
 impl Initializer for SharedActionInitializer {

@@ -13,16 +13,10 @@ impl JoinAppBasePath for PathBuf {
     }
 }
 
-#[cfg(feature = "initializer")]
-#[derive(Default)]
-struct PathInitializer;
-
-#[cfg(feature = "initializer")]
-prehnite_initializer::register_pre_init!(PathInitializer);
-
 macro_rules! define_path {
     ($($name:ident $body:block)*) => {
-        #[cfg(feature = "initializer")]
+        struct PathInitializer;
+        prehnite_initializer::register_pre_init!(PathInitializer);
         impl prehnite_initializer::PreInitializer for PathInitializer {
             const INITIALIZER_ID: &'static str = "path";
             const DEPENDENCIES: &'static [&'static str] = &[];
@@ -42,6 +36,7 @@ macro_rules! define_path {
     };
 }
 
+#[cfg(feature = "initializer")]
 define_path!(
     app_local_dir {
         dirs::data_local_dir()

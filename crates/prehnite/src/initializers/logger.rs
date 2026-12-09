@@ -61,7 +61,6 @@ fn add_directive(env_filter: EnvFilter, directive: Directive) -> EnvFilter {
     env_filter.add_directive(directive)
 }
 
-#[derive(Default)]
 struct LoggerInitializer;
 register_pre_init!(LoggerInitializer);
 impl PreInitializer for LoggerInitializer {

@@ -125,7 +125,7 @@ mod _impl {
 #[cfg(feature = "gpui")]
 pub(crate) mod _gpui_impl {
     use crate::manager::DataManager;
-    use crate::{PrehniteDataOptions, PrehniteDataOptionsBuilder, TagStore, TantivyTokenizers};
+    use crate::{PrehniteDataOptions, TagStore};
     use gpui_kit::*;
     use gpui_tokio_bridge::Tokio;
     use prehnite_initializer::{Initializer, register_init};
@@ -135,7 +135,6 @@ pub(crate) mod _gpui_impl {
     use std::sync::Arc;
     use tracing_unwrap::ResultExt;
 
-    #[derive(Default)]
     struct DataManagerStoreInitializer;
     register_init!(DataManagerStoreInitializer);
     impl Initializer for DataManagerStoreInitializer {
@@ -273,8 +272,8 @@ pub(crate) mod _gpui_impl {
             let window = window?;
             let path = path(window, cx).await?;
             let dm = DataManager::open_or_create(cx, path, None)
-            .await
-            .ok_or_log()?;
+                .await
+                .ok_or_log()?;
             cx.update(|cx| DataManagerStore::update(cx, dm))
                 .ok_or_log()?;
             Some(())

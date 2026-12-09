@@ -1,7 +1,8 @@
+use crate::Inner;
 use gpui_kit::private::anyhow;
 use std::collections::HashSet;
 
-pub trait PreInitializer: Send + Sync + 'static + Default {
+pub trait PreInitializer: Send + Sync + 'static {
     const INITIALIZER_ID: &'static str;
     const DEPENDENCIES: &'static [&'static str];
     const PRIORITY: Option<usize> = None;
@@ -22,7 +23,15 @@ pub(crate) trait BoxablePreInitializer: Send + Sync + 'static {
     }
 }
 
-impl<T: PreInitializer> BoxablePreInitializer for T {
+pub struct PreInit(pub(crate) fn() -> Box<dyn BoxablePreInitializer>);
+inventory::collect!(PreInit);
+impl PreInit {
+    pub const fn new<T: PreInitializer + 'static>() -> Self {
+        Self(|| Box::new(Inner::<T>::new()))
+    }
+}
+
+impl<T: PreInitializer> BoxablePreInitializer for Inner<T> {
     fn init(&self) -> anyhow::Result<()> {
         T::init()
     }
@@ -37,15 +46,5 @@ impl<T: PreInitializer> BoxablePreInitializer for T {
 
     fn priority(&self) -> usize {
         T::PRIORITY.unwrap_or(usize::MIN)
-    }
-}
-
-pub struct PreInit(#[allow(unused)] pub(crate) fn() -> Box<dyn BoxablePreInitializer>);
-
-inventory::collect!(PreInit);
-
-impl PreInit {
-    pub const fn new<T: PreInitializer>() -> Self {
-        Self(|| Box::new(T::default()))
     }
 }

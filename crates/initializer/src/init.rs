@@ -1,7 +1,8 @@
+use crate::Inner;
 use gpui_kit::App;
 use std::collections::HashSet;
 
-pub trait Initializer: Send + Sync + 'static + Default {
+pub trait Initializer: Send + Sync + 'static {
     const INITIALIZER_ID: &'static str;
     const DEPENDENCIES: &'static [&'static str];
     const PRIORITY: Option<usize> = None;
@@ -23,7 +24,15 @@ pub(crate) trait BoxableInitializer: Send + Sync + 'static {
     }
 }
 
-impl<T: Initializer> BoxableInitializer for T {
+pub struct Init(pub(crate) fn() -> Box<dyn BoxableInitializer>);
+inventory::collect!(Init);
+impl Init {
+    pub const fn new<T: Initializer>() -> Self {
+        Self(|| Box::new(Inner::<T>::new()))
+    }
+}
+
+impl<T: Initializer> BoxableInitializer for Inner<T> {
     fn init(&self, cx: &mut App) -> anyhow::Result<()> {
         T::init(cx)
     }
@@ -38,15 +47,5 @@ impl<T: Initializer> BoxableInitializer for T {
 
     fn priority(&self) -> usize {
         T::PRIORITY.unwrap_or(usize::MIN)
-    }
-}
-
-pub struct Init(#[allow(unused)] pub(crate) fn() -> Box<dyn BoxableInitializer>);
-
-inventory::collect!(Init);
-
-impl Init {
-    pub const fn new<T: Initializer>() -> Self {
-        Self(|| Box::new(T::default()))
     }
 }

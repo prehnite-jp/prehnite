@@ -1,6 +1,5 @@
 use prehnite_initializer::{PreInitializer, register_pre_init};
 
-#[derive(Default)]
 struct I18NInitializer;
 register_pre_init!(I18NInitializer);
 impl PreInitializer for I18NInitializer {

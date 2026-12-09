@@ -135,7 +135,6 @@ mod gpui_impl {
     use std::ops::Deref;
     use tracing_unwrap::ResultExt;
 
-    #[derive(Default)]
     struct TagStoreInitializer;
     register_init!(TagStoreInitializer);
     impl Initializer for TagStoreInitializer {

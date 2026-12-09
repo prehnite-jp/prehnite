@@ -4,7 +4,6 @@ use gpui_kit::private::anyhow;
 use prehnite_initializer::{Initializer, register_init};
 use std::borrow::Cow;
 
-#[derive(Default)]
 struct FontInitializer;
 register_init!(FontInitializer);
 impl Initializer for FontInitializer {

@@ -8,7 +8,6 @@ use prehnite_initializer::{Initializer, register_init};
 use prehnite_shared::actions::Exit;
 use rust_i18n::t;
 
-#[derive(Default)]
 struct AppMenuInitializer;
 register_init!(AppMenuInitializer);
 impl Initializer for AppMenuInitializer {

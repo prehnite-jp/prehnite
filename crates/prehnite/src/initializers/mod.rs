@@ -5,7 +5,6 @@ mod font;
 mod i18n;
 mod logger;
 
-#[derive(Default)]
 struct GpuiTokioBridgeInitializer;
 register_init!(GpuiTokioBridgeInitializer);
 impl Initializer for GpuiTokioBridgeInitializer {
@@ -18,7 +17,6 @@ impl Initializer for GpuiTokioBridgeInitializer {
     }
 }
 
-#[derive(Default)]
 struct GpuiKitInitializer;
 register_init!(GpuiKitInitializer);
 impl Initializer for GpuiKitInitializer {
