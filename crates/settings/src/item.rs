@@ -1,14 +1,19 @@
-use crate::SettingStore;
 use crate::registry::SETTINGS;
+use crate::{SettingRegistry, SettingStore};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, to_value};
 use std::marker::PhantomData;
-use serde_json::{to_value, Value};
+use std::sync::MutexGuard;
 use tracing_unwrap::{OptionExt, ResultExt};
 
 pub trait SettingItem: Default + for<'de> Deserialize<'de> + Serialize {
     const PREFIX: &'static str = "prehnite";
     const ID: &'static str;
     const STORE: SettingStore;
+
+    fn on_save(#[allow(unused)] registry: MutexGuard<SettingRegistry>) -> anyhow::Result<()> {
+        Ok(())
+    }
 
     fn get() -> Self {
         SETTINGS
@@ -28,6 +33,7 @@ pub trait SettingItem: Default + for<'de> Deserialize<'de> + Serialize {
             .unwrap_or_log();
         locked.set(Self::STORE, Self::PREFIX, Self::ID, self);
         locked.save()?;
+        Self::on_save(locked)?;
         Ok(())
     }
 }
@@ -69,7 +75,6 @@ impl<T: SettingItem> BoxableSettingItem for Inner<T> {
     }
 
     fn default(&self) -> Value {
-        to_value(T::default())
-            .expect_or_log("Failed to convert default value of setting item.")
+        to_value(T::default()).expect_or_log("Failed to convert default value of setting item.")
     }
 }
