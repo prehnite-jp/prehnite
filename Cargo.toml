@@ -50,6 +50,7 @@ raw-window-handle = "0.6"
 inventory = "0.3"
 prehnite-initializer = { version = "0.1.0", path = "./crates/initializer" }
 prehnite-settings = { version = "0.1.0", path = "./crates/settings" }
+icu_locale = { version = "2", features = ["serde"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

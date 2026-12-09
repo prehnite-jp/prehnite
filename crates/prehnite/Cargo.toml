@@ -11,7 +11,7 @@ publish.workspace = true
 [dependencies]
 gpui-kit.workspace = true
 prehnite-data.workspace = true
-prehnite-shared.workspace = true
+prehnite-shared = { workspace = true, features = ["initializer"] }
 tracing.workspace = true
 tracing-unwrap.workspace = true
 anyhow.workspace = true
@@ -27,3 +27,5 @@ inventory.workspace = true
 prehnite-initializer = { workspace = true, features = ["initializing"] }
 serde = { version = "1.0.229", features = ["derive"] }
 debug-ignore.workspace = true
+prehnite-settings.workspace = true
+icu_locale.workspace = true
