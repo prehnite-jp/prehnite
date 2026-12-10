@@ -1,38 +1,33 @@
+mod default_ngram;
 mod lang_ja;
 
 use crate::tantivy::tokenizer::TantivyTokenizer;
-use crate::tantivy::tokenizer::boxable::BoxableTantivyTokenizer;
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 use strum::{Display, EnumString};
 use tantivy::tokenizer::TextAnalyzer;
 
+use crate::tantivy::tokenizer::builtin::default_ngram::TokenizerDefaultNgram;
 pub use lang_ja::*;
 
 #[derive(Default, Clone, Debug, Deserialize, Serialize, EnumString, Display, Copy)]
 pub enum TantivyTokenizers {
     #[default]
-    Default,
-    Raw,
-    EnStem,
+    Ngram,
     LangJa,
 }
-impl BoxableTantivyTokenizer for TantivyTokenizers {
-    fn tokenizer_name(&self) -> &'static str {
+impl TantivyTokenizers {
+    pub(crate) fn tokenizer_name(&self) -> &'static str {
         match self {
-            TantivyTokenizers::Default => "default",
-            TantivyTokenizers::Raw => "raw",
-            TantivyTokenizers::EnStem => "en_stem",
-            TantivyTokenizers::LangJa => TokenizerLangJa::new().tokenizer_name(),
+            TantivyTokenizers::Ngram => TokenizerDefaultNgram::TOKENIZER_NAME,
+            TantivyTokenizers::LangJa => TokenizerLangJa::TOKENIZER_NAME,
         }
     }
 
-    fn text_analyzer(&self) -> Option<TextAnalyzer> {
+    pub(crate) fn text_analyzer(&self) -> TextAnalyzer {
         match self {
-            TantivyTokenizers::LangJa => {
-                BoxableTantivyTokenizer::text_analyzer(&TokenizerLangJa::new())
-            }
-            _ => None,
+            TantivyTokenizers::Ngram => TokenizerDefaultNgram::text_analyzer(),
+            TantivyTokenizers::LangJa => TokenizerLangJa::text_analyzer(),
         }
     }
 }

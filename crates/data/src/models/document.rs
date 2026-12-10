@@ -3,7 +3,7 @@ use crate::database::schema::rel_doc_and_background_info::DbRelDocsAndBackground
 use crate::database::schema::rel_doc_and_tag::DbRelDocsAndTags;
 use crate::database::zstd_compressed_blob::ZstdCompressedBlob;
 use crate::manager::managed::{PrehniteManaged, PrehniteManagedItem};
-use crate::{BoxableTantivyTokenizer, DocumentId, TString, TagId, TantivyTokenizers};
+use crate::{DocumentId, TString, TagId, TantivyTokenizers};
 use gpui_kit::{App, IntoElement, RenderOnce, Window};
 use jiff_sqlx::ToSqlx;
 use prehnite_shared::time::TryIntoTantivyDate;

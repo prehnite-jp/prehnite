@@ -2,7 +2,7 @@ use crate::data_options::PrehniteDataOptions;
 use crate::database::schema::metadata::{DbMetadata, DbMetadataKey};
 use crate::database::schema::rel_doc_and_tag::DbRelDocsAndTags;
 use crate::models::DocumentFields;
-use crate::{BoxableTantivyTokenizer, Document, DocumentId, DocumentSchema, TantivyTokenizers};
+use crate::{Document, DocumentId, DocumentSchema, TantivyTokenizers};
 use debug_ignore::DebugIgnore;
 use sqlx::{SqliteConnection, SqlitePool};
 use std::ops::Deref;
@@ -63,11 +63,9 @@ impl DocumentIndex {
             index?
         };
         let index = index;
-        if let Some(analyzer) = tokenizer.text_analyzer() {
-            index
-                .tokenizers()
-                .register(tokenizer.tokenizer_name(), analyzer);
-        }
+        index
+            .tokenizers()
+            .register(tokenizer.tokenizer_name(), tokenizer.text_analyzer());
         let writer = Mutex::new(index.writer(100_000_000)?).into();
         let parser = DebugIgnore(QueryParser::for_index(
             &index,
