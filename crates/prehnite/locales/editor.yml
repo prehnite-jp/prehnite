@@ -14,3 +14,9 @@ editor:
     open:
       en: Open project
       ja: プロジェクトを開く
+  missing:
+    en: Missing document
+    ja: ドキュメントが存在しません。
+    description:
+      en: Document already deleted.
+      ja: ドキュメントは既に削除されています。

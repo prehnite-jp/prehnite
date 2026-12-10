@@ -94,6 +94,10 @@ impl DataManager {
         }
         Ok(())
     }
+
+    pub fn get_path(&self) -> &Path {
+        self.database_path.as_path()
+    }
 }
 
 #[cfg(not(feature = "gpui"))]
