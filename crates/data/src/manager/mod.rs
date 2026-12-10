@@ -13,7 +13,7 @@ pub mod weak_inner_data_manager;
 
 use crate::database::schema::document::DbDocument;
 use crate::manager::weak_inner_data_manager::WeakInnerDataManager;
-use crate::{BinderRepository, DocumentRepository, PrehniteDataOptions, TagRepository};
+use crate::{BinderRepository, DocumentRepository, PrehniteDataOptions, TString, TagRepository};
 #[cfg(feature = "gpui")]
 pub use _gpui_impl::{DataManagerExt, DataManagerStore, DataManagerStoreState};
 pub use document_index::*;
@@ -97,6 +97,10 @@ impl DataManager {
 
     pub fn get_path(&self) -> &Path {
         self.database_path.as_path()
+    }
+
+    pub fn get_prehnite_id(&self) -> TString {
+        self.prehnite_id.clone()
     }
 }
 

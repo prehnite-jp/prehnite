@@ -1,16 +1,18 @@
+use gpui_kit::SharedString;
 use gpui_kit::base::dock::DockAreaState;
 use icu_locale::Locale;
 use icu_locale::subtags::Language;
 use prehnite_data::{TantivyTokenizers, set_default_tokenizer};
 use prehnite_settings::{SettingItem, SettingStore, register_setting_item};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use tracing_unwrap::ResultExt;
 
 #[derive(Deserialize, Serialize, Default)]
 pub struct LastOpened {
     pub path: Option<PathBuf>,
-    pub dock_state: Option<DockAreaState>,
+    pub dock_state: BTreeMap<SharedString, DockAreaState>,
 }
 register_setting_item!(LastOpened);
 impl SettingItem for LastOpened {
@@ -39,7 +41,6 @@ impl Default for General {
         let language = locale.id.language;
         let default_tokenizer = match language.as_str() {
             "ja" => TantivyTokenizers::LangJa,
-            "en" => TantivyTokenizers::EnStem,
             _ => Default::default(),
         };
         Self {

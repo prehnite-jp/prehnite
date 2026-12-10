@@ -25,7 +25,7 @@ rfd.workspace = true
 strum.workspace = true
 inventory.workspace = true
 prehnite-initializer = { workspace = true, features = ["initializing"] }
-serde = { version = "1.0.229", features = ["derive"] }
+serde.workspace = true
 debug-ignore.workspace = true
 prehnite-settings.workspace = true
 icu_locale.workspace = true

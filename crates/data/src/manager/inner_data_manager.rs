@@ -1,3 +1,4 @@
+use crate::TString;
 use crate::data_options::PrehniteDataOptions;
 use crate::database::schema::metadata::{DbMetadata, DbMetadataKey};
 use crate::manager::document_index::DocumentIndex;
@@ -40,6 +41,7 @@ async fn connect_database(path: impl AsRef<Path>) -> crate::Result<SqlitePool> {
 pub struct InnerDataManager {
     pub(crate) database_path: PathBuf,
     pub(crate) database_pool: SqlitePool,
+    pub(crate) prehnite_id: TString,
     pub(crate) data_options: PrehniteDataOptions,
     pub(crate) document_index: DocumentIndex,
     pub(crate) data_manager_id: jiff::Timestamp,
@@ -71,6 +73,14 @@ impl InnerDataManager {
         data_options: Option<PrehniteDataOptions>,
     ) -> crate::Result<Self> {
         let database_pool = connect_database(&database_path).await?;
+        let prehnite_id = DbMetadata::fetch(
+            DbMetadataKey::PrehniteId,
+            &mut *database_pool.acquire().await?,
+        )
+        .await?
+        .value
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
+        .into();
         let data_options = data_options.unwrap_or_default();
         let document_index =
             DocumentIndex::open_or_create(data_options.clone(), database_pool.clone()).await?;
@@ -78,6 +88,7 @@ impl InnerDataManager {
         Ok(InnerDataManager {
             database_path,
             database_pool,
+            prehnite_id,
             data_options,
             document_index,
             data_manager_id,

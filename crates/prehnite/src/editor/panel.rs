@@ -31,7 +31,6 @@ struct EditorPanelState {
 struct InnerEditorPanel {
     item: PrehniteManagedEntity<Document>,
     textarea: DebugIgnore<Entity<TextareaState>>,
-    focus_handle: FocusHandle,
     changed: Entity<bool>,
     _subscription: Vec<Subscription>,
     _tasks: Vec<Task<Result<()>>>,
@@ -43,7 +42,6 @@ impl InnerEditorPanel {
         cx: &mut App,
         item: PrehniteManagedEntity<Document>,
     ) -> Entity<Self> {
-        let focus_handle = cx.focus_handle();
         let changed = cx.new(|_| false);
         let textarea = DebugIgnore(cx.new(|cx| {
             TextareaState::new(window, cx)
@@ -75,11 +73,9 @@ impl InnerEditorPanel {
                 })
             },
         ];
-        focus_handle.focus(window, cx);
         cx.new(|_| Self {
             item,
             textarea,
-            focus_handle,
             changed,
             _subscription,
             _tasks: vec![],
@@ -116,12 +112,6 @@ impl Render for InnerEditorPanel {
     }
 }
 
-impl Focusable for InnerEditorPanel {
-    fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.focus_handle.clone()
-    }
-}
-
 #[derive(Debug)]
 pub struct EditorPanel {
     inner: Option<Entity<InnerEditorPanel>>,
@@ -140,6 +130,7 @@ impl EditorPanel {
         let focus_handle = cx.focus_handle();
         let task = None;
         let ready = cx.new(|_| true);
+        focus_handle.focus(window, cx);
         cx.new(|_| Self {
             inner,
             focus_handle,
@@ -238,11 +229,10 @@ impl Render for EditorPanel {
                                             .with_variant(EmptyMediaVariant::Icon)
                                             .child(Icon::new(IconName::FileQuestionMark)),
                                     )
-                                    .title(
-                                        EmptyTitle::new().child(t!("editor.missing")),
-                                    )
+                                    .title(EmptyTitle::new().child(t!("editor.missing")))
                                     .description(
-                                        EmptyDescription::new().child(t!("editor.missing.description")),
+                                        EmptyDescription::new()
+                                            .child(t!("editor.missing.description")),
                                     ),
                             )
                             .size_full(),
