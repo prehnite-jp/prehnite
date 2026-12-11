@@ -20,7 +20,7 @@ use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 use tracing_unwrap::ResultExt;
 
-const PANEL_NAME: &'static str = "EditorPanel";
+const PANEL_NAME: &'static str = "prehnite.editor";
 
 #[derive(Deserialize, Serialize)]
 struct EditorPanelState {
