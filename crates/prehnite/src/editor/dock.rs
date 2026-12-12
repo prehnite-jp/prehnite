@@ -6,7 +6,7 @@ use gpui_kit::component::dock::{DockArea, DockLayout, DockSkin, panel_handle};
 use gpui_kit::*;
 use prehnite_data::manager::{DataManager, DataManagerStore, PrehniteManagedEntity};
 use prehnite_data::{Document, DocumentId};
-use prehnite_settings::SettingItem;
+use prehnite_settings::PrehniteSettingItem;
 use std::collections::HashMap;
 use std::rc::Rc;
 use tracing_unwrap::ResultExt;

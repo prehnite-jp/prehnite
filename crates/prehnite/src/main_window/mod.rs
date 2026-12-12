@@ -1,4 +1,7 @@
 use crate::editor::EditorView;
+use crate::main_window::actions::{OpenSearchPopup, Settings};
+use crate::settings::SettingDialog;
+use gpui_kit::component::WindowExt;
 use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::separator::Separator;
 use gpui_kit::*;
@@ -53,5 +56,15 @@ impl Render for MainWindowView {
             )
             .child(div().child(self.editor.clone()).flex_1())
             .h_full()
+            .on_action(cx.listener(|_, _: &Settings, window, cx| SettingDialog::show(window, cx)))
+            .on_action(cx.listener(|main, _: &OpenSearchPopup, window, cx| {
+                let dialog_view = main.search_dialog.clone();
+                window.open_dialog(cx, move |dialog, _, _| {
+                    let dialog_view = dialog_view.clone();
+                    dialog
+                        .keyboard(false)
+                        .content(move |d, _, _| d.child(dialog_view.clone()))
+                })
+            }))
     }
 }

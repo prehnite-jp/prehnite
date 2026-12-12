@@ -5,7 +5,7 @@ editor:
   not-opened:
     en: No project is open.
     ja: プロジェクトは開かれていません。
-    description:
+    desc:
       en: Please create a new project or open an existing one.
       ja: 新しくプロジェクトを作成するか、既存のプロジェクトを開いてください。
     new:
@@ -17,6 +17,6 @@ editor:
   missing:
     en: Missing document
     ja: ドキュメントが存在しません。
-    description:
+    desc:
       en: Document already deleted.
       ja: ドキュメントは既に削除されています。

@@ -4,13 +4,15 @@ mod lang_ja;
 use crate::tantivy::tokenizer::TantivyTokenizer;
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
-use strum::{Display, EnumString};
+use strum::{Display, EnumString, VariantArray};
 use tantivy::tokenizer::TextAnalyzer;
 
 use crate::tantivy::tokenizer::builtin::default_ngram::TokenizerDefaultNgram;
 pub use lang_ja::*;
 
-#[derive(Default, Clone, Debug, Deserialize, Serialize, EnumString, Display, Copy)]
+#[derive(
+    Default, Clone, Debug, Deserialize, Serialize, EnumString, VariantArray, Display, Copy,
+)]
 pub enum TantivyTokenizers {
     #[default]
     Ngram,

@@ -27,5 +27,9 @@ inventory.workspace = true
 prehnite-initializer = { workspace = true, features = ["initializing"] }
 serde.workspace = true
 debug-ignore.workspace = true
-prehnite-settings.workspace = true
+prehnite-settings = { workspace = true, features = ["gpui"] }
 icu_locale.workspace = true
+serde_with.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"

@@ -347,7 +347,6 @@ mod _gpui_impl {
                 .child(TagList::new(self.tags))
                 .p(px(2.))
                 .m(px(2.))
-                .debug()
         }
     }
 

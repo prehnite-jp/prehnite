@@ -75,7 +75,7 @@ impl EditorView {
                             )
                             .title(EmptyTitle::new().child(t!("editor.not-opened")))
                             .description(
-                                EmptyDescription::new().child(t!("editor.not-opened.description")),
+                                EmptyDescription::new().child(t!("editor.not-opened.desc")),
                             ),
                     )
                     .content(

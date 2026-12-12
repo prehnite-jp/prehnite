@@ -5,7 +5,7 @@ use serde_json::{Value, to_value};
 use std::marker::PhantomData;
 use tracing_unwrap::{OptionExt, ResultExt};
 
-pub trait SettingItem: Default + for<'de> Deserialize<'de> + Serialize {
+pub trait PrehniteSettingItem: Default + for<'de> Deserialize<'de> + Serialize {
     const PREFIX: &'static str = "prehnite";
     const ID: &'static str;
     const STORE: SettingStore;
@@ -41,7 +41,7 @@ pub trait SettingItem: Default + for<'de> Deserialize<'de> + Serialize {
 pub struct Item(pub(crate) fn() -> Box<dyn BoxableSettingItem>);
 inventory::collect!(Item);
 impl Item {
-    pub const fn new<T: SettingItem + 'static>() -> Item {
+    pub const fn new<T: PrehniteSettingItem + 'static>() -> Item {
         Self(|| Box::new(Inner::<T>::new()))
     }
 }
@@ -62,7 +62,7 @@ pub(crate) trait BoxableSettingItem {
     fn after_save(&self) -> anyhow::Result<()>;
 }
 
-impl<T: SettingItem> BoxableSettingItem for Inner<T> {
+impl<T: PrehniteSettingItem> BoxableSettingItem for Inner<T> {
     fn prefix(&self) -> &'static str {
         T::PREFIX
     }

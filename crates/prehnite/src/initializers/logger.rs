@@ -1,24 +1,16 @@
-use prehnite_shared::env::EnvKey;
 use prehnite_shared::path::log_dir;
 use std::path::Path;
+use std::sync::OnceLock;
 use tracing::Level;
 use tracing_appender::rolling;
-use tracing_subscriber::EnvFilter;
-use tracing_subscriber::filter::Directive;
 use tracing_subscriber::fmt::writer::MakeWriterExt;
+use tracing_subscriber::{EnvFilter, Registry};
 
 use prehnite_initializer::{PreInitializer, register_pre_init};
-pub use rolling::InitError;
-
-#[cfg(debug_assertions)]
-const DEFAULT_LOG_LEVEL: &str = "debug";
-#[cfg(not(debug_assertions))]
-const DEFAULT_LOG_LEVEL: &str = "info";
-
-#[cfg(debug_assertions)]
-const DEFAULT_LOG_FILTER: &[&str] = &["sqlx::query=trace", "gpui::window=info"];
-#[cfg(not(debug_assertions))]
-const DEFAULT_LOG_FILTER: &[&str] = &[];
+use rolling::InitError;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::reload::Handle;
+use tracing_subscriber::util::SubscriberInitExt;
 
 const ERROR_LOG_FILE_LEVEL: Level = Level::ERROR;
 const INFO_LOG_FILE_LEVEL: Level = Level::INFO;
@@ -30,8 +22,6 @@ pub const ERROR_LOG_FILENAME: &str = "error.log";
 pub const INFO_LOG_FILENAME: &str = "info.log";
 #[cfg(debug_assertions)]
 pub const DEBUG_LOG_FILENAME: &str = "debug.log";
-
-const LOG_DIR_NAME: &str = "logs";
 
 /// ログディレクトリのパスを取得します。
 const MAX_LOG_FILES: usize = 5;
@@ -53,13 +43,16 @@ fn appender(
         .build(directory)?)
 }
 
-fn default_env_filter() -> EnvFilter {
-    EnvFilter::try_from_env(EnvKey::Log.key()).unwrap_or(EnvFilter::new(DEFAULT_LOG_LEVEL))
+static RELOAD_LOG_FILTER_HANDLE: OnceLock<Handle<EnvFilter, Registry>> = OnceLock::new();
+
+pub fn log_filter_handle() -> &'static Handle<EnvFilter, Registry> {
+    RELOAD_LOG_FILTER_HANDLE.get().unwrap()
 }
 
-fn add_directive(env_filter: EnvFilter, directive: Directive) -> EnvFilter {
-    env_filter.add_directive(directive)
-}
+#[cfg(debug_assertions)]
+pub const DEFAULT_LOG_LEVEL: &str = "debug";
+#[cfg(not(debug_assertions))]
+pub const DEFAULT_LOG_LEVEL: &str = "info";
 
 struct LoggerInitializer;
 register_pre_init!(LoggerInitializer);
@@ -70,11 +63,6 @@ impl PreInitializer for LoggerInitializer {
 
     fn init() -> anyhow::Result<()> {
         let log_dir = log_dir();
-        let default_log_filter: EnvFilter = DEFAULT_LOG_FILTER
-            .iter()
-            .map(|v| v.parse().unwrap())
-            .fold(default_env_filter(), add_directive);
-
         let stdout_logger = std::io::stdout.with_max_level(STDOUT_LOG_LEVEL);
         let stderr_logger = std::io::stderr.with_max_level(STDERR_LOG_LEVEL);
         let error_appender = appender(ROTATION_CYCLE, &log_dir, ERROR_LOG_FILENAME)?
@@ -92,12 +80,20 @@ impl PreInitializer for LoggerInitializer {
             .or_else(stdout_logger)
             .and(error_appender.or_else(info_debug_appender));
 
-        Ok(tracing_subscriber::fmt::fmt()
-            .with_env_filter(default_log_filter)
-            .with_ansi(false)
-            .with_file(cfg!(debug_assertions))
-            .with_line_number(cfg!(debug_assertions))
-            .with_writer(writer)
-            .init())
+        let (filter, handle) = tracing_subscriber::reload::Layer::<EnvFilter, _>::new(
+            EnvFilter::new(DEFAULT_LOG_LEVEL),
+        );
+        RELOAD_LOG_FILTER_HANDLE.set(handle).unwrap();
+        tracing_subscriber::registry()
+            .with(filter)
+            .with(
+                tracing_subscriber::fmt::Layer::new()
+                    .with_ansi(false)
+                    .with_file(cfg!(debug_assertions))
+                    .with_line_number(cfg!(debug_assertions))
+                    .with_writer(writer),
+            )
+            .init();
+        Ok(())
     }
 }

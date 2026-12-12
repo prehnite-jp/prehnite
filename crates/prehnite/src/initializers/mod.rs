@@ -3,7 +3,7 @@ use prehnite_initializer::{Initializer, register_init};
 
 mod font;
 mod i18n;
-mod logger;
+pub mod logger;
 
 struct GpuiTokioBridgeInitializer;
 register_init!(GpuiTokioBridgeInitializer);

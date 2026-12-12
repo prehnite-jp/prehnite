@@ -232,7 +232,7 @@ impl Render for EditorPanel {
                                     .title(EmptyTitle::new().child(t!("editor.missing")))
                                     .description(
                                         EmptyDescription::new()
-                                            .child(t!("editor.missing.description")),
+                                            .child(t!("editor.missing.desc")),
                                     ),
                             )
                             .size_full(),

@@ -1,8 +1,12 @@
+#[cfg(feature = "gpui")]
+mod components;
 mod init;
 mod item;
 mod registry;
 
-pub use item::{Item, SettingItem};
+#[cfg(feature = "gpui")]
+pub use components::PrehniteSettingPage;
+pub use item::{Item, PrehniteSettingItem};
 pub use registry::{SettingRegistry, SettingStore};
 
 #[macro_export]
