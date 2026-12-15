@@ -25,14 +25,6 @@ async fn connect_database(path: impl AsRef<Path>) -> crate::Result<SqlitePool> {
 
     // メタデータを設定
     DbMetadata::init_metadata(&mut *conn).await?;
-    #[cfg(debug_assertions)]
-    debug!(
-        "PrehniteId: {}",
-        DbMetadata::fetch(DbMetadataKey::PrehniteId, &mut *conn)
-            .await?
-            .value
-            .unwrap_or_default()
-    );
     Ok(pool)
 }
 
@@ -79,11 +71,16 @@ impl InnerDataManager {
         )
         .await?
         .value
-        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
+        .ok_or(crate::Error::PrehniteIdMissing)?
         .into();
+        debug!("PrehniteId: {}", &prehnite_id);
         let data_options = data_options.unwrap_or_default();
-        let document_index =
-            DocumentIndex::open_or_create(data_options.clone(), database_pool.clone()).await?;
+        let document_index = DocumentIndex::open_or_create(
+            data_options.clone(),
+            &prehnite_id,
+            database_pool.clone(),
+        )
+        .await?;
         let data_manager_id = jiff::Timestamp::now();
         Ok(InnerDataManager {
             database_path,
@@ -97,5 +94,11 @@ impl InnerDataManager {
 
     pub(crate) async fn acquire(&self) -> crate::Result<PoolConnection<Sqlite>> {
         Ok(self.database_pool.acquire().await?)
+    }
+
+    pub(crate) async fn generate_index(&self) -> crate::Result<()> {
+        let mut conn = self.acquire().await?;
+        self.document_index.generate_index(&mut *conn).await?;
+        Ok(())
     }
 }

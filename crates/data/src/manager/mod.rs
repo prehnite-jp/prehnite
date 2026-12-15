@@ -11,7 +11,6 @@ pub mod inner_data_manager;
 pub mod managed;
 pub mod weak_inner_data_manager;
 
-use crate::database::schema::document::DbDocument;
 use crate::manager::weak_inner_data_manager::WeakInnerDataManager;
 use crate::{BinderRepository, DocumentRepository, PrehniteDataOptions, TString, TagRepository};
 #[cfg(feature = "gpui")]
@@ -81,20 +80,6 @@ impl DataManager {
         Ok(Self(inner))
     }
 
-    /// インデックスを再生成します。
-    #[tracing::instrument]
-    async fn impl_regenerate_document_index(&self) -> crate::Result<()> {
-        let mut conn = self.acquire().await?;
-        let mut tx = conn.begin().await?;
-        let idx = &self.document_index;
-        self.drop_document_index()?;
-        let updated_documents = DbDocument::fetch_all(&mut *tx).await?;
-        for i in updated_documents {
-            idx.upsert(i.into())?;
-        }
-        Ok(())
-    }
-
     pub fn get_path(&self) -> &Path {
         self.database_path.as_path()
     }
@@ -110,7 +95,7 @@ mod _impl {
     use crate::manager::DataManager;
     use crate::manager::inner_data_manager::InnerDataManager;
     use crate::{BinderRepository, DocumentRepository, PrehniteDataOptions, TagRepository};
-    use sqlx::Acquire;
+    use sqlx::{Acquire, query};
     use std::path::Path;
     use std::sync::Arc;
 
@@ -125,7 +110,13 @@ mod _impl {
         /// インデックスを再生成します。
         #[tracing::instrument]
         pub async fn regenerate_document_index(&self) -> crate::Result<()> {
-            self.impl_regenerate_document_index()
+            let mut w = self.document_index.writer.lock().unwrap();
+                w.delete_all_documents()?;
+                w.commit()?;
+            query("DELETE FROM indexed_documents WHERE TRUE")
+                .execute(&mut *self.acquire().await?)
+                .await?;
+            self.generate_index().await?;
         }
     }
 }
@@ -133,10 +124,12 @@ mod _impl {
 #[cfg(feature = "gpui")]
 pub(crate) mod _gpui_impl {
     use crate::manager::DataManager;
+    use crate::manager::inner_data_manager::InnerDataManager;
     use crate::{PrehniteDataOptions, TagStore};
     use gpui_kit::*;
     use gpui_tokio_bridge::Tokio;
     use prehnite_initializer::{Initializer, register_init};
+    use sqlx::query;
     use std::fs::remove_file;
     use std::ops::Deref;
     use std::path::{Path, PathBuf};
@@ -161,7 +154,7 @@ pub(crate) mod _gpui_impl {
                     *x = DataManagerStore::get(cx).is_ok();
                     cx.notify()
                 });
-                TagStore::reload(cx).ok_or_log();
+                TagStore::reload(cx).ok();
             })
             .detach();
             Ok(())
@@ -265,8 +258,21 @@ pub(crate) mod _gpui_impl {
             cx: &mut C,
         ) -> Task<crate::Result<()>> {
             let inner = self.0.clone();
+
+            fn func(inner: &Arc<InnerDataManager>) -> crate::Result<()> {
+                let mut w = inner.document_index.writer.lock().unwrap();
+                w.delete_all_documents()?;
+                w.commit()?;
+                Ok(())
+            }
+
             Tokio::spawn(cx, async move {
-                (&Self(inner)).impl_regenerate_document_index().await
+                func(&inner)?;
+                query("DELETE FROM indexed_documents WHERE TRUE")
+                    .execute(&mut *inner.acquire().await?)
+                    .await?;
+                inner.generate_index().await?;
+                Ok(())
             })
         }
     }

@@ -37,3 +37,4 @@ tracing-unwrap.workspace = true
 prehnite-initializer = { workspace = true, optional = true }
 rfd = { workspace = true, optional = true }
 inventory = { workspace = true, optional = true }
+sha2.workspace = true

@@ -1,4 +1,5 @@
 use crate::DocumentId;
+use crate::database::document_digest_blob::DocumentDigestBlob;
 use crate::database::zstd_compressed_blob::ZstdCompressedBlob;
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
@@ -12,6 +13,7 @@ pub(crate) struct DbDocument {
     pub deleted: bool,
     pub created_at: jiff_sqlx::Timestamp,
     pub updated_at: jiff_sqlx::Timestamp,
+    pub digest: DocumentDigestBlob,
 }
 
 impl DbDocument {
@@ -31,11 +33,13 @@ impl DbDocument {
         content: &str,
     ) -> crate::Result<Self> {
         let now = jiff_sqlx::Timestamp::from(Timestamp::now());
-        Ok(query_as("INSERT INTO documents(title, content, deleted, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4) RETURNING *")
+        let digest = DocumentDigestBlob::new(title, now.to_jiff(), content);
+        Ok(query_as("INSERT INTO documents(title, content, deleted, created_at, updated_at, digest) VALUES (?1, ?2, ?3, ?4, ?4, ?5) RETURNING *")
             .bind(title.map(|title|ZstdCompressedBlob::from(title.as_bytes().to_vec())))
             .bind(ZstdCompressedBlob::from(content.as_bytes().to_vec()))
             .bind(false)
             .bind(now)
+            .bind(digest)
             .fetch_one(conn)
             .await?)
     }
@@ -54,12 +58,13 @@ impl DbDocument {
 
     pub(crate) async fn save(&self, conn: &mut SqliteConnection) -> crate::Result<bool> {
         Ok(query(
-            "UPDATE documents SET title = ?, content = ?, deleted = ?, updated_at = ? WHERE id = ?",
+            "UPDATE documents SET title = ?, content = ?, deleted = ?, updated_at = ?, digest = ? WHERE id = ?",
         )
         .bind(&self.title)
         .bind(&self.content)
         .bind(self.deleted)
         .bind(self.updated_at)
+            .bind(DocumentDigestBlob::new(self.title.as_ref().map(|x| x.text()), self.created_at.to_jiff(), self.content.text()))
         .bind(self.id)
         .execute(&mut *conn)
         .await?
@@ -71,17 +76,5 @@ impl DbDocument {
         Ok(query_as("SELECT * FROM documents WHERE NOT deleted")
             .fetch_all(conn)
             .await?)
-    }
-
-    pub(crate) async fn fetch_diff_all(
-        last_updated_at: Timestamp,
-        conn: &mut SqliteConnection,
-    ) -> crate::Result<Vec<Self>> {
-        Ok(
-            query_as("SELECT * FROM documents WHERE updated_at > ? AND NOT deleted")
-                .bind(last_updated_at.to_sqlx())
-                .fetch_all(conn)
-                .await?,
-        )
     }
 }

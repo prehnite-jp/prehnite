@@ -1,3 +1,4 @@
+use crate::database::document_digest_blob::DocumentDigestBlob;
 use crate::database::schema::document::DbDocument;
 use crate::database::schema::rel_doc_and_background_info::DbRelDocsAndBackgroundInfo;
 use crate::database::schema::rel_doc_and_tag::DbRelDocsAndTags;
@@ -6,13 +7,12 @@ use crate::manager::managed::{PrehniteManaged, PrehniteManagedItem};
 use crate::{DocumentId, TString, TagId, TantivyTokenizers};
 use gpui_kit::{App, IntoElement, RenderOnce, Window};
 use jiff_sqlx::ToSqlx;
-use prehnite_shared::time::TryIntoTantivyDate;
 use serde::{Deserialize, Serialize};
 use sqlx::{Acquire, SqliteConnection};
 use std::ops::Deref;
 use tantivy::TantivyDocument;
 use tantivy::schema::{
-    FAST, Field, INDEXED, IndexRecordOption, STORED, TextFieldIndexing, TextOptions,
+    Field, INDEXED, IndexRecordOption, STORED, TextFieldIndexing, TextOptions,
 };
 // TODO: 起動時に同期処理を実行する。 同期処理は、Tantivy内の最新UPDATED_ATを用い、それ以降に削除・変更・追加がなされたドキュメントを対象とする。
 
@@ -22,7 +22,6 @@ impl DocumentFields {
     pub const DOCUMENT_ID: Field = Field::from_field_id(0);
     pub const TITLE: Field = Field::from_field_id(1);
     pub const CONTENT: Field = Field::from_field_id(2);
-    pub const UPDATED_AT: Field = Field::from_field_id(3);
 }
 
 #[derive(Clone, Debug)]
@@ -42,7 +41,6 @@ impl DocumentSchema {
         builder.add_i64_field("document_id", INDEXED | STORED); //0
         builder.add_text_field("title", text_options.clone()); //1
         builder.add_text_field("content", text_options); //2
-        builder.add_date_field("updated_at", FAST | STORED); //3
         DocumentSchema(builder.build())
     }
 }
@@ -75,11 +73,15 @@ impl Deref for DocumentTitle {
     }
 }
 
+pub fn untitled_document_title(created_at: jiff::Timestamp) -> String {
+    format!("無題-{}", created_at)
+}
+
 impl DocumentTitle {
     pub fn new(text: Option<TString>, created_at: jiff::Timestamp) -> Self {
         let is_none = text.is_none();
         Self {
-            text: text.unwrap_or_else(|| format!("無題-{}", created_at).into()),
+            text: text.unwrap_or_else(|| untitled_document_title(created_at).into()),
             is_none,
         }
     }
@@ -131,10 +133,6 @@ impl Document {
         doc.add_i64(DocumentFields::DOCUMENT_ID, *self.document_id);
         doc.add_text(DocumentFields::TITLE, self.title.unwrap_or_default());
         doc.add_text(DocumentFields::CONTENT, self.content);
-        doc.add_date(
-            DocumentFields::UPDATED_AT,
-            self.updated_at.try_into_tantivy_date()?,
-        );
         Ok(doc)
     }
 
@@ -166,7 +164,7 @@ impl PrehniteManaged<Document> {
             self.as_mut().deleted = true;
             if self.save(&mut *tx).await? {
                 tx.commit().await?;
-                manager.document_index.delete(self.document_id)?;
+                manager.document_index.delete(self.document_id).await?;
                 Ok(DeleteStatus::Trashed)
             } else {
                 Ok(DeleteStatus::NotFound)
@@ -180,7 +178,7 @@ impl PrehniteManaged<Document> {
             let manager = self.manager().get()?;
             let mut conn = manager.acquire().await?;
             if self.save(&mut *conn).await? {
-                manager.document_index.upsert(self.clone_item())?
+                manager.document_index.upsert(self.clone_item()).await?
             }
         }
         Ok(())
@@ -191,7 +189,7 @@ impl PrehniteManaged<Document> {
         let mut conn = manager.acquire().await?;
         self.as_mut().title = title.map(Into::into);
         if self.save(&mut *conn).await? {
-            manager.document_index.upsert(self.clone_item())?
+            manager.document_index.upsert(self.clone_item()).await?
         }
         Ok(())
     }
@@ -201,7 +199,7 @@ impl PrehniteManaged<Document> {
         let mut conn = manager.acquire().await?;
         self.as_mut().content = content.into();
         if self.save(&mut *conn).await? {
-            manager.document_index.upsert(self.clone_item())?
+            manager.document_index.upsert(self.clone_item()).await?
         }
         Ok(())
     }
@@ -270,6 +268,7 @@ impl From<Document> for DbDocument {
             updated_at,
             ..
         } = value;
+        let digest = DocumentDigestBlob::new(title.as_ref(), created_at, &content);
         DbDocument {
             id,
             title: title.map(|title| ZstdCompressedBlob::from(title.as_bytes().to_vec())),
@@ -277,6 +276,7 @@ impl From<Document> for DbDocument {
             deleted,
             created_at: created_at.to_sqlx(),
             updated_at: updated_at.to_sqlx(),
+            digest,
         }
     }
 }
@@ -290,6 +290,7 @@ impl From<DbDocument> for Document {
             deleted,
             created_at,
             updated_at,
+            ..
         } = value;
         let title = title.map(|x| x.text().into());
         let content = content.text().into();
@@ -383,7 +384,7 @@ mod _gpui_impl {
                         let document_id = item.document_id;
                         if Self::save(item, &mut *tx).await? {
                             tx.commit().await?;
-                            manager.document_index.delete(document_id)?;
+                            manager.document_index.delete(document_id).await?;
                             Ok::<_, crate::Error>(true)
                         } else {
                             Ok(false)
@@ -414,7 +415,7 @@ mod _gpui_impl {
                     if Tokio::spawn(cx, async move {
                         let save = Self::save(item.clone(), &mut *manager.acquire().await?).await?;
                         if save {
-                            manager.document_index.upsert(item)?;
+                            manager.document_index.upsert(item).await?;
                         }
                         Ok::<_, crate::Error>(save)
                     })
@@ -441,7 +442,7 @@ mod _gpui_impl {
                 if Tokio::spawn(cx, async move {
                     let save = Self::save(item.clone(), &mut *manager.acquire().await?).await?;
                     if save {
-                        manager.document_index.upsert(item)?;
+                        manager.document_index.upsert(item).await?;
                     }
                     Ok::<_, crate::Error>(save)
                 })
@@ -467,7 +468,7 @@ mod _gpui_impl {
                 if Tokio::spawn(cx, async move {
                     let save = Self::save(item.clone(), &mut *manager.acquire().await?).await?;
                     if save {
-                        manager.document_index.upsert(item)?;
+                        manager.document_index.upsert(item).await?;
                     }
                     Ok::<_, crate::Error>(save)
                 })

@@ -11,7 +11,8 @@ CREATE TABLE documents
     content    BLOB      NOT NULL,
     deleted    BOOLEAN   NOT NULL,
     created_at TIMESTAMP NOT NULL,
-    updated_at TIMESTAMP NOT NULL
+    updated_at TIMESTAMP NOT NULL,
+    digest     BLOB      NOT NULL
 );
 
 CREATE TRIGGER document_delete_guard

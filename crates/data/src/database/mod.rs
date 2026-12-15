@@ -2,6 +2,8 @@ use sqlx::FromRow;
 
 pub mod schema;
 pub mod zstd_compressed_blob;
+pub mod document_digest_blob;
+pub mod index_schema;
 
 #[allow(unused)]
 pub const SQLITE_BIND_LIMIT: i64 = 32766;
