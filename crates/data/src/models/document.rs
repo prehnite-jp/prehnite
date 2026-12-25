@@ -3,17 +3,19 @@ use crate::database::schema::document::DbDocument;
 use crate::database::schema::rel_doc_and_background_info::DbRelDocsAndBackgroundInfo;
 use crate::database::schema::rel_doc_and_tag::DbRelDocsAndTags;
 use crate::database::zstd_compressed_blob::ZstdCompressedBlob;
+use crate::manager::PrehniteManagedEntity;
 use crate::manager::managed::{PrehniteManaged, PrehniteManagedItem};
-use crate::{DocumentId, TString, TagId, TantivyTokenizers};
+use crate::{DocumentId, TString, TagId, TagList, TantivyTokenizers};
+use gpui_kit::component::StyledExt;
+use gpui_kit::*;
 use gpui_kit::{App, IntoElement, RenderOnce, Window};
+use gpui_tokio_bridge::Tokio;
 use jiff_sqlx::ToSqlx;
 use serde::{Deserialize, Serialize};
 use sqlx::{Acquire, SqliteConnection};
 use std::ops::Deref;
 use tantivy::TantivyDocument;
-use tantivy::schema::{
-    Field, INDEXED, IndexRecordOption, STORED, TextFieldIndexing, TextOptions,
-};
+use tantivy::schema::{Field, INDEXED, IndexRecordOption, STORED, TextFieldIndexing, TextOptions};
 // TODO: 起動時に同期処理を実行する。 同期処理は、Tantivy内の最新UPDATED_ATを用い、それ以降に削除・変更・追加がなされたドキュメントを対象とする。
 
 pub(crate) struct DocumentFields;
@@ -101,8 +103,7 @@ impl RenderOnce for DocumentTitle {
     }
 }
 
-#[cfg_attr(feature = "gpui", derive(gpui_kit::IntoElement))]
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(gpui_kit::IntoElement, Clone, Debug, Deserialize, Serialize)]
 pub struct Document {
     pub document_id: DocumentId,
     pub title: Option<TString>,
@@ -309,135 +310,96 @@ impl From<DbDocument> for Document {
     }
 }
 
-#[cfg(feature = "gpui")]
-mod _gpui_impl {
-    use crate::database::schema::document::DbDocument;
-    use crate::database::schema::rel_doc_and_background_info::DbRelDocsAndBackgroundInfo;
-    use crate::database::schema::rel_doc_and_tag::DbRelDocsAndTags;
-    use crate::manager::PrehniteManagedEntity;
-    use crate::{DeleteStatus, Document, DocumentId, TagId, TagList};
-    use gpui_kit::component::StyledExt;
-    use gpui_kit::*;
-    use gpui_tokio_bridge::Tokio;
-    use sqlx::{Acquire, SqliteConnection};
+impl RenderOnce for Document {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        div()
+            .id(("document", *self.document_id as usize))
+            .flex_col()
+            .child(
+                div()
+                    .id("title")
+                    .text_lg()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .font_bold()
+                    .whitespace_nowrap()
+                    .child(self.get_title()),
+            )
+            .child(
+                div()
+                    .id("content")
+                    .text_xs()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .line_clamp(2)
+                    .child(self.content),
+            )
+            .child(TagList::new(self.tags))
+            .p(px(2.))
+            .m(px(2.))
+    }
+}
 
-    impl RenderOnce for Document {
-        fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-            div()
-                .id(("document", *self.document_id as usize))
-                .flex_col()
-                .child(
-                    div()
-                        .id("title")
-                        .text_lg()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .font_bold()
-                        .whitespace_nowrap()
-                        .child(self.get_title()),
-                )
-                .child(
-                    div()
-                        .id("content")
-                        .text_xs()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .line_clamp(2)
-                        .child(self.content),
-                )
-                .child(TagList::new(self.tags))
-                .p(px(2.))
-                .m(px(2.))
-        }
+impl PrehniteManagedEntity<Document> {
+    pub fn delete(&self, cx: &mut App) -> Task<crate::Result<DeleteStatus>> {
+        let entity = self.clone();
+        cx.spawn(async move |cx| {
+            let mut managed = entity.clone_inner(cx);
+            let manager = managed.manager().get()?;
+            if managed.deleted {
+                if Tokio::spawn(cx, async move {
+                    let mut conn = manager.acquire().await?;
+                    let mut tx = conn.begin().await?;
+                    if DbDocument::delete(managed.document_id, &mut *tx).await? {
+                        tx.commit().await?;
+                        Ok::<_, crate::Error>(true)
+                    } else {
+                        Ok(false)
+                    }
+                })
+                .await?
+                {
+                    entity.set_deleted(cx, true);
+                    Ok(DeleteStatus::Deleted)
+                } else {
+                    Ok(DeleteStatus::NotFound)
+                }
+            } else {
+                managed.as_mut().deleted = true;
+                let item = managed.clone_item();
+                if Tokio::spawn(cx, async move {
+                    let mut conn = manager.acquire().await?;
+                    let mut tx = conn.begin().await?;
+                    let document_id = item.document_id;
+                    if Self::save(item, &mut *tx).await? {
+                        tx.commit().await?;
+                        manager.document_index.delete(document_id).await?;
+                        Ok::<_, crate::Error>(true)
+                    } else {
+                        Ok(false)
+                    }
+                })
+                .await?
+                {
+                    entity.update(cx, move |v, cx| {
+                        *v = managed;
+                        cx.notify();
+                    });
+                    Ok(DeleteStatus::Trashed)
+                } else {
+                    Ok(DeleteStatus::NotFound)
+                }
+            }
+        })
     }
 
-    impl PrehniteManagedEntity<Document> {
-        pub fn delete(&self, cx: &mut App) -> Task<crate::Result<DeleteStatus>> {
-            let entity = self.clone();
-            cx.spawn(async move |cx| {
-                let mut managed = entity.clone_inner(cx);
-                let manager = managed.manager().get()?;
-                if managed.deleted {
-                    if Tokio::spawn(cx, async move {
-                        let mut conn = manager.acquire().await?;
-                        let mut tx = conn.begin().await?;
-                        if DbDocument::delete(managed.document_id, &mut *tx).await? {
-                            tx.commit().await?;
-                            Ok::<_, crate::Error>(true)
-                        } else {
-                            Ok(false)
-                        }
-                    })
-                    .await?
-                    {
-                        entity.set_deleted(cx, true);
-                        Ok(DeleteStatus::Deleted)
-                    } else {
-                        Ok(DeleteStatus::NotFound)
-                    }
-                } else {
-                    managed.as_mut().deleted = true;
-                    let item = managed.clone_item();
-                    if Tokio::spawn(cx, async move {
-                        let mut conn = manager.acquire().await?;
-                        let mut tx = conn.begin().await?;
-                        let document_id = item.document_id;
-                        if Self::save(item, &mut *tx).await? {
-                            tx.commit().await?;
-                            manager.document_index.delete(document_id).await?;
-                            Ok::<_, crate::Error>(true)
-                        } else {
-                            Ok(false)
-                        }
-                    })
-                    .await?
-                    {
-                        entity.update(cx, move |v, cx| {
-                            *v = managed;
-                            cx.notify();
-                        });
-                        Ok(DeleteStatus::Trashed)
-                    } else {
-                        Ok(DeleteStatus::NotFound)
-                    }
-                }
-            })
-        }
-
-        pub fn restore(&self, cx: &mut App) -> Task<crate::Result<()>> {
-            let entity = self.clone();
-            cx.spawn(async move |cx| {
-                let mut managed = entity.clone_inner(cx);
-                let manager = managed.manager().get()?;
-                if managed.deleted {
-                    managed.as_mut().deleted = false;
-                    let item = managed.clone_item();
-                    if Tokio::spawn(cx, async move {
-                        let save = Self::save(item.clone(), &mut *manager.acquire().await?).await?;
-                        if save {
-                            manager.document_index.upsert(item).await?;
-                        }
-                        Ok::<_, crate::Error>(save)
-                    })
-                    .await?
-                    {
-                        entity.update(cx, move |v, cx| {
-                            *v = managed;
-                            cx.notify();
-                        });
-                    }
-                }
-                Ok(())
-            })
-        }
-
-        pub fn update_title(&self, cx: &mut App, title: Option<&str>) -> Task<crate::Result<()>> {
-            let entity = self.clone();
-            let title = title.map(Into::into);
-            cx.spawn(async move |cx| {
-                let mut managed = entity.clone_inner(cx);
-                let manager = managed.manager().get()?;
-                managed.as_mut().title = title;
+    pub fn restore(&self, cx: &mut App) -> Task<crate::Result<()>> {
+        let entity = self.clone();
+        cx.spawn(async move |cx| {
+            let mut managed = entity.clone_inner(cx);
+            let manager = managed.manager().get()?;
+            if managed.deleted {
+                managed.as_mut().deleted = false;
                 let item = managed.clone_item();
                 if Tokio::spawn(cx, async move {
                     let save = Self::save(item.clone(), &mut *manager.acquire().await?).await?;
@@ -453,155 +415,177 @@ mod _gpui_impl {
                         cx.notify();
                     });
                 }
-                Ok(())
-            })
-        }
+            }
+            Ok(())
+        })
+    }
 
-        pub fn update_content(&self, cx: &mut App, content: &str) -> Task<crate::Result<()>> {
-            let entity = self.clone();
-            let content = content.into();
-            cx.spawn(async move |cx| {
-                let mut managed = entity.clone_inner(cx);
-                let manager = managed.manager().get()?;
-                managed.as_mut().content = content;
-                let item = managed.clone_item();
-                if Tokio::spawn(cx, async move {
-                    let save = Self::save(item.clone(), &mut *manager.acquire().await?).await?;
-                    if save {
-                        manager.document_index.upsert(item).await?;
-                    }
-                    Ok::<_, crate::Error>(save)
-                })
-                .await?
-                {
-                    entity.update(cx, move |v, cx| {
-                        *v = managed;
-                        cx.notify();
-                    });
+    pub fn update_title(&self, cx: &mut App, title: Option<&str>) -> Task<crate::Result<()>> {
+        let entity = self.clone();
+        let title = title.map(Into::into);
+        cx.spawn(async move |cx| {
+            let mut managed = entity.clone_inner(cx);
+            let manager = managed.manager().get()?;
+            managed.as_mut().title = title;
+            let item = managed.clone_item();
+            if Tokio::spawn(cx, async move {
+                let save = Self::save(item.clone(), &mut *manager.acquire().await?).await?;
+                if save {
+                    manager.document_index.upsert(item).await?;
                 }
-                Ok(())
+                Ok::<_, crate::Error>(save)
             })
-        }
-
-        async fn save(document: Document, conn: &mut SqliteConnection) -> crate::Result<bool> {
-            Ok(DbDocument::from(document).save(conn).await?)
-        }
-
-        pub fn add_tag(&self, cx: &mut App, tag_id: TagId) -> Task<crate::Result<()>> {
-            let entity = self.clone();
-            cx.spawn(async move |cx| {
-                let mut managed = entity.clone_inner(cx);
-                let document_id = managed.document_id;
-                let manager = managed.manager();
-                if Tokio::spawn(cx, async move {
-                    Ok::<_, crate::Error>(
-                        DbRelDocsAndTags::create(
-                            document_id,
-                            tag_id,
-                            &mut *manager.get()?.acquire().await?,
-                        )
-                        .await?
-                        .is_some(),
-                    )
-                })
-                .await?
-                {
-                    managed.as_mut().tags.push(tag_id);
-                    entity.update(cx, |v, cx| {
-                        *v = managed;
-                        cx.notify();
-                    });
-                }
-                Ok(())
-            })
-        }
-
-        pub fn remove_tag(&self, cx: &mut App, tag_id: TagId) -> Task<crate::Result<()>> {
-            let entity = self.clone();
-            cx.spawn(async move |cx| {
-                let mut managed = entity.clone_inner(cx);
-                let document_id = managed.document_id;
-                let manager = managed.manager();
-                Tokio::spawn(cx, async move {
-                    DbRelDocsAndTags::delete(
-                        document_id,
-                        tag_id,
-                        &mut *manager.get()?.acquire().await?,
-                    )
-                    .await
-                })
-                .await?;
-                managed.as_mut().tags.retain(|x| *x != tag_id);
+            .await?
+            {
                 entity.update(cx, move |v, cx| {
                     *v = managed;
                     cx.notify();
                 });
-                Ok(())
-            })
-        }
+            }
+            Ok(())
+        })
+    }
 
-        pub fn add_background_info(
-            &self,
-            cx: &mut App,
-            bg_info_document_id: DocumentId,
-        ) -> Task<crate::Result<()>> {
-            let entity = self.clone();
-            cx.spawn(async move |cx| {
-                let mut managed = entity.clone_inner(cx);
-                let document_id = managed.document_id;
-                let manager = managed.manager();
-                if Tokio::spawn(cx, async move {
-                    Ok::<_, crate::Error>(
-                        DbRelDocsAndBackgroundInfo::create(
-                            document_id,
-                            bg_info_document_id,
-                            &mut *manager.get()?.acquire().await?,
-                        )
-                        .await?
-                        .is_some(),
-                    )
-                })
-                .await?
-                {
-                    managed.as_mut().background_info.push(bg_info_document_id);
-                    entity.update(cx, |v, cx| {
-                        *v = managed;
-                        cx.notify();
-                    });
+    pub fn update_content(&self, cx: &mut App, content: &str) -> Task<crate::Result<()>> {
+        let entity = self.clone();
+        let content = content.into();
+        cx.spawn(async move |cx| {
+            let mut managed = entity.clone_inner(cx);
+            let manager = managed.manager().get()?;
+            managed.as_mut().content = content;
+            let item = managed.clone_item();
+            if Tokio::spawn(cx, async move {
+                let save = Self::save(item.clone(), &mut *manager.acquire().await?).await?;
+                if save {
+                    manager.document_index.upsert(item).await?;
                 }
-                Ok(())
+                Ok::<_, crate::Error>(save)
             })
-        }
+            .await?
+            {
+                entity.update(cx, move |v, cx| {
+                    *v = managed;
+                    cx.notify();
+                });
+            }
+            Ok(())
+        })
+    }
 
-        pub fn remove_background_info(
-            &self,
-            cx: &mut App,
-            bg_info_document_id: DocumentId,
-        ) -> Task<crate::Result<()>> {
-            let entity = self.clone();
-            cx.spawn(async move |cx| {
-                let mut managed = entity.clone_inner(cx);
-                let document_id = managed.document_id;
-                let manager = managed.manager();
-                Tokio::spawn(cx, async move {
-                    DbRelDocsAndBackgroundInfo::delete(
+    async fn save(document: Document, conn: &mut SqliteConnection) -> crate::Result<bool> {
+        Ok(DbDocument::from(document).save(conn).await?)
+    }
+
+    pub fn add_tag(&self, cx: &mut App, tag_id: TagId) -> Task<crate::Result<()>> {
+        let entity = self.clone();
+        cx.spawn(async move |cx| {
+            let mut managed = entity.clone_inner(cx);
+            let document_id = managed.document_id;
+            let manager = managed.manager();
+            if Tokio::spawn(cx, async move {
+                Ok::<_, crate::Error>(
+                    DbRelDocsAndTags::create(
                         document_id,
-                        bg_info_document_id,
+                        tag_id,
                         &mut *manager.get()?.acquire().await?,
                     )
-                    .await
-                })
-                .await?;
-                managed
-                    .as_mut()
-                    .background_info
-                    .retain(|x| *x != bg_info_document_id);
+                    .await?
+                    .is_some(),
+                )
+            })
+            .await?
+            {
+                managed.as_mut().tags.push(tag_id);
                 entity.update(cx, |v, cx| {
                     *v = managed;
                     cx.notify();
                 });
-                Ok(())
+            }
+            Ok(())
+        })
+    }
+
+    pub fn remove_tag(&self, cx: &mut App, tag_id: TagId) -> Task<crate::Result<()>> {
+        let entity = self.clone();
+        cx.spawn(async move |cx| {
+            let mut managed = entity.clone_inner(cx);
+            let document_id = managed.document_id;
+            let manager = managed.manager();
+            Tokio::spawn(cx, async move {
+                DbRelDocsAndTags::delete(document_id, tag_id, &mut *manager.get()?.acquire().await?)
+                    .await
             })
-        }
+            .await?;
+            managed.as_mut().tags.retain(|x| *x != tag_id);
+            entity.update(cx, move |v, cx| {
+                *v = managed;
+                cx.notify();
+            });
+            Ok(())
+        })
+    }
+
+    pub fn add_background_info(
+        &self,
+        cx: &mut App,
+        bg_info_document_id: DocumentId,
+    ) -> Task<crate::Result<()>> {
+        let entity = self.clone();
+        cx.spawn(async move |cx| {
+            let mut managed = entity.clone_inner(cx);
+            let document_id = managed.document_id;
+            let manager = managed.manager();
+            if Tokio::spawn(cx, async move {
+                Ok::<_, crate::Error>(
+                    DbRelDocsAndBackgroundInfo::create(
+                        document_id,
+                        bg_info_document_id,
+                        &mut *manager.get()?.acquire().await?,
+                    )
+                    .await?
+                    .is_some(),
+                )
+            })
+            .await?
+            {
+                managed.as_mut().background_info.push(bg_info_document_id);
+                entity.update(cx, |v, cx| {
+                    *v = managed;
+                    cx.notify();
+                });
+            }
+            Ok(())
+        })
+    }
+
+    pub fn remove_background_info(
+        &self,
+        cx: &mut App,
+        bg_info_document_id: DocumentId,
+    ) -> Task<crate::Result<()>> {
+        let entity = self.clone();
+        cx.spawn(async move |cx| {
+            let mut managed = entity.clone_inner(cx);
+            let document_id = managed.document_id;
+            let manager = managed.manager();
+            Tokio::spawn(cx, async move {
+                DbRelDocsAndBackgroundInfo::delete(
+                    document_id,
+                    bg_info_document_id,
+                    &mut *manager.get()?.acquire().await?,
+                )
+                .await
+            })
+            .await?;
+            managed
+                .as_mut()
+                .background_info
+                .retain(|x| *x != bg_info_document_id);
+            entity.update(cx, |v, cx| {
+                *v = managed;
+                cx.notify();
+            });
+            Ok(())
+        })
     }
 }

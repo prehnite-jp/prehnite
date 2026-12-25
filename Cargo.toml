@@ -38,18 +38,18 @@ jiff = { version = "1.0", features = ["serde"] }
 jiff-sqlx = { version = "1.0", features = ["sqlite"] }
 time = { version = "0.3", features = [] }
 debug-ignore = "1"
-prehnite-data = { version = "1", path = "./crates/data", features = ["gpui"] }
+prehnite-data = { version = "1", path = "crates/data" }
 uuid = { version = "1", features = ["serde"] }
 gpui-kit = { version = "0.12" }
 rust-i18n = "4"
 dirs = "7"
-gpui-tokio-bridge = { version = "0.1.0", path = "./crates/gpui-tokio-bridge" }
+gpui-tokio-bridge = { version = "0.1.0", path = "crates/gpui-tokio-bridge" }
 sys-locale = "0.3"
 rfd = "0.18"
 raw-window-handle = "0.6"
 inventory = "0.3"
-prehnite-initializer = { version = "0.1.0", path = "./crates/initializer" }
-prehnite-settings = { version = "0.1.0", path = "./crates/settings" }
+prehnite-initializer = { version = "0.1.0", path = "crates/initializer" }
+prehnite-settings = { version = "0.1.0", path = "crates/settings" }
 icu_locale = { version = "2", features = ["serde"] }
 serde_with = { version = "3", features = [] }
 sha2 = "0.11"

@@ -2,6 +2,32 @@ _version: 2
 settings:
   en: Settings
   ja: 設定
+  project:
+    en: Project
+    ja: プロジェクト
+    index:
+      en: Index
+      ja: インデックス
+      tokenizer:
+        en: Tokenizer
+        ja: トークナイザ
+        desc:
+          en: Select the tokenizer to be used for creating the search index in this project.
+          ja: このプロジェクトにおける検索インデックスの作成に使用するトークナイザを選択します。
+        LangJa:
+          en: Japanese
+          ja: 日本語
+        Ngram:
+          en: Ngram
+      regenerate:
+        en: Regenerate Index
+        ja: インデックスの再生成
+        desc:
+          en: The index is discarded and recreated. This operation resolves any inconsistencies between the index and the actual data.
+          ja: インデックスを破棄し再生成します。この操作により、インデックスと実データの不整合が解消されます。
+        button:
+          en: Regenerate
+          ja: 再生成
   general:
     en: General
     ja: 全般

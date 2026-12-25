@@ -1,7 +1,6 @@
 use crate::data_options::PrehniteDataOptions;
 use crate::database::document_digest_blob::DocumentDigestBlob;
 use crate::database::index_schema::indexed_documents::DbIndexedDocument;
-use crate::database::schema::deleted_documents::DbDeletedDocument;
 use crate::database::schema::document::DbDocument;
 use crate::database::schema::metadata::{DbMetadata, DbMetadataKey};
 use crate::database::schema::rel_doc_and_tag::DbRelDocsAndTags;
@@ -165,7 +164,7 @@ impl DocumentIndex {
 
         Ok(self.parser.build_query_from_user_input_ast(parsed)?)
     }
-    
+
     // TODO: いい感じにする
     pub(crate) async fn generate_index(&self, conn: &mut SqliteConnection) -> crate::Result<()> {
         #[derive(FromRow)]

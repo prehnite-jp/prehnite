@@ -109,22 +109,9 @@ impl EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        div().id("opened").child(self.dock.clone()).size_full()
-    }
-}
-
-impl Render for EditorView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .child(self.toolbar.clone())
-                    .child(Separator::horizontal())
-                    .flex_shrink_1(),
-            )
-            .child(self.main_pane(window, cx).flex_1())
+            .id("opened")
+            .child(self.dock.clone())
             .size_full()
             .on_action(cx.listener(|editor, _: &NewDocument, window, cx| {
                 if let Ok(manager) = cx.data_manager() {
@@ -144,5 +131,21 @@ impl Render for EditorView {
                     });
                 }
             }))
+    }
+}
+
+impl Render for EditorView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .child(self.toolbar.clone())
+                    .child(Separator::horizontal())
+                    .flex_shrink_1(),
+            )
+            .child(self.main_pane(window, cx).flex_1())
+            .size_full()
     }
 }

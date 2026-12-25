@@ -14,12 +14,8 @@ pub use models::*;
 pub use repos::*;
 pub use tantivy::tokenizer::*;
 
-#[cfg(not(feature = "gpui"))]
-pub type TString = String;
-#[cfg(feature = "gpui")]
 pub type TString = gpui_kit::SharedString;
 
-#[cfg(feature = "gpui")]
 pub mod actions {
-    pub use crate::manager::_gpui_impl::{CloseProject, NewProject, OpenProject};
+    pub use crate::manager::{CloseProject, NewProject, OpenProject};
 }

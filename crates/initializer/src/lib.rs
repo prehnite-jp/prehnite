@@ -1,31 +1,25 @@
-#[cfg(feature = "init")]
 pub(crate) mod init;
-#[cfg(feature = "pre_init")]
 pub(crate) mod pre_init;
-
-#[cfg(feature = "initializing")]
 pub(crate) mod initializing;
 
 pub use anyhow;
-#[cfg(feature = "init")]
 pub use init::{Init, Initializer};
-#[cfg(feature = "pre_init")]
 pub use pre_init::{PreInit, PreInitializer};
 use std::marker::PhantomData;
 
+pub use inventory;
+
 #[macro_export]
-#[cfg(feature = "init")]
 macro_rules! register_init {
     ($initializer:ty) => {
-        ::inventory::submit! { $crate::Init::new::<$initializer>() }
+        $crate::inventory::submit! { $crate::Init::new::<$initializer>() }
     };
 }
 
 #[macro_export]
-#[cfg(feature = "pre_init")]
 macro_rules! register_pre_init {
     ($initializer:ty) => {
-        ::inventory::submit! { $crate::PreInit::new::<$initializer>() }
+        $crate::inventory::submit! { $crate::PreInit::new::<$initializer>() }
     };
 }
 

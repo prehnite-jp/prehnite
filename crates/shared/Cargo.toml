@@ -8,13 +8,9 @@ repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
 
-[features]
-initializer = ["prehnite-initializer", "prehnite-initializer/pre_init", "inventory"]
-gpui = ["initializer", "gpui-kit", "gpui-tokio-bridge", "prehnite-initializer/init"]
-
 [dependencies]
 tracing-unwrap.workspace = true
-gpui-kit = { workspace = true, optional = true }
+gpui-kit.workspace = true
 palette.workspace = true
 tantivy.workspace = true
 time.workspace = true
@@ -22,6 +18,5 @@ jiff.workspace = true
 thiserror.workspace = true
 dirs.workspace = true
 strum.workspace = true
-gpui-tokio-bridge = { workspace = true, optional = true }
-prehnite-initializer = { workspace = true, optional = true }
-inventory = { workspace = true, optional = true }
+gpui-tokio-bridge.workspace = true
+prehnite-initializer.workspace =    true
