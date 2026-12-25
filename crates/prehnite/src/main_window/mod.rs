@@ -64,7 +64,7 @@ impl Render for MainWindowView {
                     dialog
                         .keyboard(false)
                         .content(move |d, _, _| d.child(dialog_view.clone()))
-                })
+                });
             }))
     }
 }
